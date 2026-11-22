@@ -1,18 +1,3 @@
-# -*- coding: utf-8 -*-
-r"""Análisis Big Data de CookPilot: recorrido, comportamiento y preparación.
-
-Lee SQL Server por JDBC en modo de solo consulta. No modifica ninguna tabla.
-
-Entorno comprobado por el usuario: Spark 4.2.0, Windows 11, SQL Server 2022,
-JDBC Microsoft 13.6 con autenticación integrada de Windows.
-
-Ejemplo de PowerShell (una sola línea):
-$env:JAVA_TOOL_OPTIONS="-Djava.library.path=C:\spark\jdbc"; $env:Path="C:\spark\jdbc;$env:Path"; spark-submit --driver-library-path "C:\spark\jdbc" ".\bigdata\E-06_cookpilot_bigdata_spark.py"
-
-Salidas: CSV agregados, JSON de ejecución y PNG si matplotlib está disponible.
-No se exportan nombres de usuario, correos ni registros operacionales individuales.
-"""
-
 import argparse
 import csv
 import json
@@ -46,7 +31,9 @@ def argumentos():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=1433)
     p.add_argument("--database", default="CookPilot")
-    p.add_argument("--output", default=str(Path(__file__).resolve().parent / "resultados_bigdata"))
+    p.add_argument("--source", choices=("jdbc", "parquet"), default="jdbc")
+    p.add_argument("--dataset", default="")
+    p.add_argument("--output", default=str((Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()) / "resultados_bigdata"))
     p.add_argument("--cores", type=int, default=2, help="Núcleos locales de Spark")
     p.add_argument("--partitions", type=int, default=4, help="Particiones de transformación")
     p.add_argument("--window-days", type=int, default=7, help="Ventana de asociación no causal")
@@ -58,6 +45,8 @@ def argumentos():
         p.error("--window-days debe estar entre 0 y 30")
     if not 1 <= a.port <= 65535:
         p.error("Puerto no válido")
+    if a.source == "parquet" and not a.dataset:
+        p.error("--dataset es obligatorio cuando --source=parquet")
     return a
 
 
@@ -91,6 +80,31 @@ def leer_jdbc(spark, jdbc_url, tabla):
         .option("fetchsize", "10000")
         .load()
     )
+
+
+def cargar_fuentes(spark, args):
+    datos = {}
+    if args.source == "jdbc":
+        jdbc_url = (
+            f"jdbc:sqlserver://{args.host}:{args.port};databaseName={args.database};"
+            "encrypt=true;trustServerCertificate=true;integratedSecurity=true;"
+            "authenticationScheme=NativeAuthentication"
+        )
+    else:
+        base = Path(args.dataset).expanduser().resolve()
+        if not (base / "manifest.json").is_file():
+            raise FileNotFoundError(f"No se encontró manifest.json en {base}")
+    for clave, tabla in FUENTES.items():
+        etiqueta = tabla if args.source == "jdbc" else str(base / clave)
+        try:
+            if args.source == "jdbc":
+                datos[clave] = leer_jdbc(spark, jdbc_url, tabla)
+            else:
+                datos[clave] = spark.read.parquet(etiqueta)
+            print(f"  Fuente disponible: {etiqueta}")
+        except Exception as exc:
+            raise RuntimeError(f"No se pudo cargar {clave} ({etiqueta}): {exc}") from exc
+    return datos
 
 
 def requerir(df, tabla, columnas):
@@ -144,7 +158,6 @@ def porcentaje(parte, total):
 
 
 def analisis_a(plan, compras, sesiones, origenes, carpeta, ventana):
-    """Plan→ítems: origen verificable. Plan→sesión: asociación temporal estimada."""
     print("\n[A] Recorrido planificación -> compras -> cocina")
     inicio = time.perf_counter()
 
@@ -249,7 +262,6 @@ def analisis_a(plan, compras, sesiones, origenes, carpeta, ventana):
 
 
 def analisis_b(plan, compras, sesiones, dim_fecha, carpeta):
-    """Actividad mensual, perfiles agregados y recurrencia al mes siguiente."""
     print("\n[B] Comportamiento y recurrencia de usuarios")
     inicio = time.perf_counter()
     p = plan.groupBy("user_key", "mes").agg(F.countDistinct("plan_entry_id").alias("planificaciones"))
@@ -345,7 +357,6 @@ def analisis_b(plan, compras, sesiones, dim_fecha, carpeta):
 
 
 def analisis_c(sesiones, carpeta):
-    """Tasa sobre estados terminales; duración solo para finalizadas válidas."""
     print("\n[C] Finalización, duración y precisión por categoría")
     inicio = time.perf_counter()
     base = sesiones.withColumn(
@@ -504,12 +515,22 @@ def main():
     fecha_inicio = datetime.now().astimezone()
     carpeta = Path(args.output).resolve() / fecha_inicio.strftime("ejecucion_%Y%m%d_%H%M%S")
     carpeta.mkdir(parents=True, exist_ok=False)
+    fuente = f"{args.host}:{args.port}/{args.database}" if args.source == "jdbc" else str(Path(args.dataset).expanduser().resolve())
+    configuracion = {
+        "cores": args.cores,
+        "particiones_transformacion": args.partitions,
+        "ventana_asociacion_dias": args.window_days,
+    }
+    if args.source == "jdbc":
+        configuracion.update({"particiones_lectura_jdbc": 1, "jdbc_fetchsize": 10000})
+    else:
+        configuracion["formato_entrada"] = "parquet"
     reporte = {
         "version_codigo": VERSION,
         "inicio": fecha_inicio.isoformat(),
-        "fuente": f"{args.host}:{args.port}/{args.database}",
-        "modo": "local; batch JDBC; solo lectura; datos sintéticos",
-        "configuracion": {"cores": args.cores, "particiones_transformacion": args.partitions, "particiones_lectura_jdbc": 1, "ventana_asociacion_dias": args.window_days, "jdbc_fetchsize": 10000},
+        "fuente": fuente,
+        "modo": f"local; batch {args.source.upper()}; solo lectura; datos sintéticos",
+        "configuracion": configuracion,
         "tablas": FUENTES,
         "calidad": [],
         "analisis": {},
@@ -521,7 +542,7 @@ def main():
             "Los resultados describen datos sintéticos y no comportamiento real de consumidores.",
             "Las planificaciones relacionadas con cocina son asociaciones temporales; no un vínculo de origen comprobado.",
             "No se mide compra monetaria: adquirido equivale a producto marcado en una lista.",
-            "La extracción JDBC utiliza una partición por tabla; las particiones configurables corresponden al procesamiento posterior.",
+            "La extracción JDBC utiliza una partición por tabla; las particiones configurables corresponden al procesamiento posterior." if args.source == "jdbc" else "La lectura se realiza directamente desde los archivos Parquet del snapshot.",
         ],
     }
     spark = None
@@ -533,20 +554,9 @@ def main():
             "sistema": platform.platform(),
             "java": str(spark._jvm.java.lang.System.getProperty("java.version")),
         }
-        url = (
-            f"jdbc:sqlserver://{args.host}:{args.port};databaseName={args.database};"
-            "encrypt=true;trustServerCertificate=true;integratedSecurity=true;"
-            "authenticationScheme=NativeAuthentication"
-        )
         reporte["memoria_driver_jvm_inicio"] = memoria_driver_jvm(spark)
-        print(f"CookPilot Big Data {VERSION} | Spark {spark.version} | SQL Server {args.host}:{args.port}")
-        datos = {}
-        for clave, tabla in FUENTES.items():
-            try:
-                datos[clave] = leer_jdbc(spark, url, tabla)
-                print(f"  Fuente disponible: {tabla}")
-            except Exception as exc:
-                raise RuntimeError(f"No se pudo leer {tabla} por JDBC. Revise tabla, permisos y driver. Detalle: {exc}") from exc
+        print(f"CookPilot Big Data {VERSION} | Spark {spark.version} | {args.source.upper()}")
+        datos = cargar_fuentes(spark, args)
 
         columnas = {
             "planning": ["plan_entry_id", "user_key", "recipe_key", "date_key"],
