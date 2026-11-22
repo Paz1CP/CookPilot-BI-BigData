@@ -1,0 +1,481 @@
+{
+  "formato": "parquet",
+  "version": 1,
+  "fecha_exportacion_utc": "2026-11-22T16:03:59.826982+00:00",
+  "origen": "SQL Server 127.0.0.1:1433/CookPilot",
+  "version_spark": "4.2.0",
+  "tablas": {
+    "planning": {
+      "origen": "dbo.fact_planning",
+      "filas": 23769,
+      "numero_columnas": 14,
+      "columnas": [
+        {
+          "nombre": "planning_fact_key",
+          "tipo_spark": "bigint",
+          "nullable": true
+        },
+        {
+          "nombre": "date_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "user_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "recipe_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "category_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "meal_moment_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "plan_entry_id",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "planned_servings",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "planned_calories",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "planned_protein_g",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "planned_carbs_g",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "planned_fat_g",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "estimated_minutes",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "plan_count",
+          "tipo_spark": "int",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "planning/part-00000-bf5c8868-b6b1-4f17-956e-aa6fe354352a-c000.snappy.parquet",
+          "bytes": 1229626,
+          "sha256": "53d7721d209fcdae7deee8f2f8ea7dffde3e04fb78d4774aba8914c5630c0615"
+        }
+      ]
+    },
+    "shopping": {
+      "origen": "dbo.fact_shopping_item",
+      "filas": 144829,
+      "numero_columnas": 11,
+      "columnas": [
+        {
+          "nombre": "shopping_fact_key",
+          "tipo_spark": "bigint",
+          "nullable": true
+        },
+        {
+          "nombre": "date_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "user_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "ingredient_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "shopping_list_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "purchase_status_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "list_item_id",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "required_quantity",
+          "tipo_spark": "decimal(18,4)",
+          "nullable": true
+        },
+        {
+          "nombre": "item_count",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "purchased_item_count",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "required_unit",
+          "tipo_spark": "string",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "shopping/part-00000-d0f2c784-ac53-43bf-8aae-466915320ab8-c000.snappy.parquet",
+          "bytes": 6609085,
+          "sha256": "aae0230647a7eca661c0f2f49ddf35ba160e70649da5720feb96bed750ddf2b4"
+        }
+      ]
+    },
+    "cooking": {
+      "origen": "dbo.fact_cooking_session",
+      "filas": 13093,
+      "numero_columnas": 14,
+      "columnas": [
+        {
+          "nombre": "cooking_fact_key",
+          "tipo_spark": "bigint",
+          "nullable": true
+        },
+        {
+          "nombre": "date_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "user_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "recipe_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "category_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "session_status_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "session_id",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "servings",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "last_step_reached",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "actual_duration_min",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "estimated_duration_min",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "duration_variance_min",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "session_count",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "completed_count",
+          "tipo_spark": "int",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "cooking/part-00000-f0c12847-ac79-49b4-a86c-ad6121bd809e-c000.snappy.parquet",
+          "bytes": 636203,
+          "sha256": "2c555fa975d2282266edaa1e6c1b8314a7d3f3fb21e2740b57461ab062f08d18"
+        }
+      ]
+    },
+    "date": {
+      "origen": "dbo.dim_date",
+      "filas": 185,
+      "numero_columnas": 9,
+      "columnas": [
+        {
+          "nombre": "date_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "full_date",
+          "tipo_spark": "date",
+          "nullable": true
+        },
+        {
+          "nombre": "day_number",
+          "tipo_spark": "smallint",
+          "nullable": true
+        },
+        {
+          "nombre": "month_number",
+          "tipo_spark": "smallint",
+          "nullable": true
+        },
+        {
+          "nombre": "month_name",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "quarter",
+          "tipo_spark": "smallint",
+          "nullable": true
+        },
+        {
+          "nombre": "semester",
+          "tipo_spark": "smallint",
+          "nullable": true
+        },
+        {
+          "nombre": "year",
+          "tipo_spark": "smallint",
+          "nullable": true
+        },
+        {
+          "nombre": "week_of_year",
+          "tipo_spark": "smallint",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "date/part-00000-e4abd916-15c2-4bd4-ba4f-726e0cfd1235-c000.snappy.parquet",
+          "bytes": 5538,
+          "sha256": "c2921c80951e2c29e55db3e8bcae425be9f9f9fb8056de2863a1b539ac5cfb35"
+        }
+      ]
+    },
+    "category": {
+      "origen": "dbo.dim_category",
+      "filas": 61,
+      "numero_columnas": 4,
+      "columnas": [
+        {
+          "nombre": "category_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "category_id",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "category_name",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "parent_category",
+          "tipo_spark": "string",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "category/part-00000-8addf05e-3aa9-4a47-8d68-b6543439b1cb-c000.snappy.parquet",
+          "bytes": 5475,
+          "sha256": "0651f6c74d12af5a1b3329557b292ee58db5c41451d9ab593d684ef48833e3ef"
+        }
+      ]
+    },
+    "session_status": {
+      "origen": "dbo.dim_session_status",
+      "filas": 5,
+      "numero_columnas": 4,
+      "columnas": [
+        {
+          "nombre": "session_status_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "status_code",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "status_name",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "is_completed",
+          "tipo_spark": "boolean",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "session_status/part-00000-37104b25-2dd9-40f1-8987-dc70c62ff4d8-c000.snappy.parquet",
+          "bytes": 1762,
+          "sha256": "2ba90452e5aefc6b160f1a0d54b085804e5cc2067c005b9c857b251d81a342ea"
+        }
+      ]
+    },
+    "users": {
+      "origen": "dbo.dim_user",
+      "filas": 100,
+      "numero_columnas": 14,
+      "columnas": [
+        {
+          "nombre": "user_key",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "username",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "result_type",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "cooking_for",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "personal_goal",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "nutrition_goal_type",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "activity_level",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "available_time_min",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "available_time_max",
+          "tipo_spark": "int",
+          "nullable": true
+        },
+        {
+          "nombre": "target_kcal",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "target_protein_g",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "target_carbs_g",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        },
+        {
+          "nombre": "target_fat_g",
+          "tipo_spark": "decimal(10,2)",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "users/part-00000-3bcfb5e2-c5e1-46b9-86db-8739345f3d67-c000.snappy.parquet",
+          "bytes": 12984,
+          "sha256": "2e91732cb097e768fe043c2abf930d0e34045ffdc8e5f085d26aac5064763759"
+        }
+      ]
+    },
+    "origins": {
+      "origen": "cooklist.list_item_origins",
+      "filas": 238372,
+      "numero_columnas": 2,
+      "columnas": [
+        {
+          "nombre": "list_item_id",
+          "tipo_spark": "string",
+          "nullable": true
+        },
+        {
+          "nombre": "plan_entry_id",
+          "tipo_spark": "string",
+          "nullable": true
+        }
+      ],
+      "archivos": [
+        {
+          "ruta": "origins/part-00000-89220156-ed13-4382-98be-ff3cb520147d-c000.snappy.parquet",
+          "bytes": 6699810,
+          "sha256": "369ec6e26aff0e99c74f5d1e0837ba30400c6d84006516ffb86764d1beda2207"
+        }
+      ]
+    }
+  }
+}
