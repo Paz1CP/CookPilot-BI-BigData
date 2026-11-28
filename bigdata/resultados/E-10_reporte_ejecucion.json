@@ -1,6 +1,6 @@
 {
-  "version_codigo": "1.0.0",
-  "inicio": "2026-10-09T09:05:40.621672-05:00",
+  "version_codigo": "1.1.1",
+  "inicio": "2026-11-28T07:35:04.905513-05:00",
   "fuente": "127.0.0.1:1433/CookPilot",
   "modo": "local; batch JDBC; solo lectura; datos sintéticos",
   "configuracion": {
@@ -8,7 +8,8 @@
     "particiones_transformacion": 4,
     "particiones_lectura_jdbc": 1,
     "ventana_asociacion_dias": 7,
-    "jdbc_fetchsize": 10000
+    "jdbc_fetchsize": 10000,
+    "eda": true
   },
   "tablas": {
     "planning": "dbo.fact_planning",
@@ -62,14 +63,14 @@
       "ventana_asociacion_dias": 7,
       "criterio_origen": "cooklist.list_item_origins: plan_entry_id + list_item_id (verificado)",
       "criterio_cocina": "Coincidencia usuario/receta; sesión entre fecha planificada y N días después; asignación a planificación previa más reciente. No es una conversión causal.",
-      "segundos": 6.578
+      "segundos": 11.934
     },
     "B": {
       "usuarios_activos": 100,
       "meses_observados": 7,
       "ultimo_mes_sin_recurrencia_futura": "2026-09",
       "nota": "La recurrencia se calcula sobre planificadores de meses consecutivos; el último mes se excluye por falta de datos futuros. Los meses extremos pueden estar incompletos.",
-      "segundos": 4.876
+      "segundos": 8.069
     },
     "C": {
       "diferencias_almacenadas_distintas_del_calculo": 0,
@@ -79,48 +80,94 @@
         "expired"
       ],
       "nota": "La duración y su desviación se calculan únicamente para sesiones finalizadas con duración >=0 y tiempo estimado >0. La tasa de finalización excluye los estados activos y pausados.",
-      "segundos": 1.396
+      "segundos": 2.189
     }
   },
   "salidas": [
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\A_recorrido_mensual.csv",
-      "filas": 7
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_perfil.csv",
+      "filas": 8
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\B_actividad_mensual.csv",
-      "filas": 7
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_nulos.csv",
+      "filas": 72
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\B_usuarios_mensual.csv",
-      "filas": 655
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_descriptiva.csv",
+      "filas": 5
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\B_perfiles_usuarios.csv",
-      "filas": 100
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_iqr_global.csv",
+      "filas": 3
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\B_recurrencia_mensual.csv",
-      "filas": 6
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_iqr_categoria.csv",
+      "filas": 87
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\C_categoria_mes.csv",
-      "filas": 198
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_histograma.csv",
+      "filas": 60
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\C_categorias.csv",
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_dispersion.csv",
+      "filas": 135
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_tendencias_mensuales.csv",
+      "filas": 28
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_correlacion.csv",
+      "filas": 1
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_EDA_contingencia.csv",
       "filas": 29
     },
     {
-      "archivo": "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\C_mensual.csv",
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_A_recorrido_mensual.csv",
+      "filas": 7
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_B_actividad_mensual.csv",
+      "filas": 7
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_B_usuarios_mensual.csv",
+      "filas": 655
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_B_perfiles_usuarios.csv",
+      "filas": 100
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_B_recurrencia_mensual.csv",
+      "filas": 6
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_C_categoria_mes.csv",
+      "filas": 198
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_C_categorias.csv",
+      "filas": 29
+    },
+    {
+      "archivo": "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\resultados\\E-08_C_mensual.csv",
       "filas": 7
     }
   ],
   "graficos": [
-    "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\A_recorrido_culinario.png",
-    "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\B_comportamiento_usuarios.png",
-    "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\C_finalizacion_por_categoria.png",
-    "C:\\spark\\resultados_bigdata\\ejecucion_20261009_090540\\B_recurrencia.png"
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_A_recorrido_culinario.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_B_comportamiento_usuarios.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_C_finalizacion_por_categoria.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_B_recurrencia.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_EDA_completitud.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_EDA_distribucion_duracion.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_EDA_boxplot_duracion.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_EDA_correlacion_tiempos.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_EDA_tendencias.png",
+    "C:\\Users\\paz1dv\\Desktop\\dev\\CookPilot-BI-BigData\\bigdata\\graficos\\E-08_EDA_contingencia_estados.png"
   ],
   "estado": "completado",
   "advertencias": [
@@ -137,7 +184,7 @@
     "java": "24.0.2"
   },
   "memoria_driver_jvm_inicio": {
-    "heap_utilizado_mib": 78.69,
+    "heap_utilizado_mib": 78.31,
     "heap_maximo_mib": 1024.0
   },
   "periodo_datos": {
@@ -155,10 +202,82 @@
       "count": 10716
     }
   ],
+  "eda": {
+    "tablas_perfiladas": 8,
+    "columnas_auditadas": 72,
+    "columnas_con_nulos": 3,
+    "sesiones_totales": 13093,
+    "sesiones_validas_duracion": 10716,
+    "iqr_global": [
+      {
+        "metrica": "real_min",
+        "n": 10716,
+        "q1": 41.0,
+        "mediana": 67.0,
+        "q3": 93.0,
+        "p90": 110.0,
+        "iqr": 52.0,
+        "limite_inferior": -37.0,
+        "limite_superior": 171.0,
+        "outliers_pct": 0.0,
+        "media": 67.30309817095932,
+        "desv_estandar": 30.535411290996002,
+        "minimo": 15.0,
+        "maximo": 120.0,
+        "outliers": 0,
+        "bigote_inferior": 15.0,
+        "bigote_superior": 120.0
+      },
+      {
+        "metrica": "estimado_min",
+        "n": 10716,
+        "q1": 25.0,
+        "mediana": 40.0,
+        "q3": 65.0,
+        "p90": 115.0,
+        "iqr": 40.0,
+        "limite_inferior": -35.0,
+        "limite_superior": 125.0,
+        "outliers_pct": 8.79,
+        "media": 285.849570735349,
+        "desv_estandar": 2288.7857904038237,
+        "minimo": 5.0,
+        "maximo": 40355.0,
+        "outliers": 942,
+        "bigote_inferior": 5.0,
+        "bigote_superior": 125.0
+      },
+      {
+        "metrica": "diferencia_min",
+        "n": 10716,
+        "q1": -12.0,
+        "mediana": 21.0,
+        "q3": 53.0,
+        "p90": 75.0,
+        "iqr": 65.0,
+        "limite_inferior": -109.5,
+        "limite_superior": 150.5,
+        "outliers_pct": 6.53,
+        "media": -218.5464725643897,
+        "desv_estandar": 2288.912731796556,
+        "minimo": -40336.0,
+        "maximo": 115.0,
+        "outliers": 700,
+        "bigote_inferior": -109.0,
+        "bigote_superior": 115.0
+      }
+    ],
+    "correlacion_pearson": 0.0025133557430438574,
+    "criterio": "Finalizadas, duración registrada >=0 y estimada >0; IQR de Tukey 1.5; no se eliminan atípicos.",
+    "nota_nulos": "Nulos de fuentes sin imputación; distinguir campos opcionales de campos requeridos.",
+    "nota_tendencias": "Meses extremos pueden estar incompletos; variación solo entre meses consecutivos.",
+    "nota_cuantiles": "Global exacto; por categoría percentile_approx con accuracy=10000.",
+    "segundos": 18.496
+  },
   "memoria_driver_jvm_fin": {
-    "heap_utilizado_mib": 816.46,
+    "heap_utilizado_mib": 715.92,
     "heap_maximo_mib": 1024.0
   },
-  "fin": "2026-10-09T09:06:17.372044-05:00",
-  "segundos_totales": 36.75
+  "fin": "2026-11-28T07:36:20.678129-05:00",
+  "segundos_totales": 75.773
 }
