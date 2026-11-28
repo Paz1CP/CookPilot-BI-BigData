@@ -28,7 +28,7 @@ from pyspark import StorageLevel
 from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 FUENTES = {
     "planning": "dbo.fact_planning",
     "shopping": "dbo.fact_shopping_item",
@@ -46,7 +46,7 @@ def argumentos():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=1433)
     p.add_argument("--database", default="CookPilot")
-    p.add_argument("--output", default=str(Path(__file__).resolve().parent / "resultados_bigdata"))
+    p.add_argument("--output", default=None, help="Directorio base para ejecuciones aisladas; por defecto, carpetas de evidencias del proyecto")
     p.add_argument("--cores", type=int, default=2, help="Núcleos locales de Spark")
     p.add_argument("--partitions", type=int, default=4, help="Particiones de transformación")
     p.add_argument("--window-days", type=int, default=7, help="Ventana de asociación no causal")
@@ -130,7 +130,7 @@ def exportar(df, carpeta, nombre, max_filas=10000):
     filas = df.limit(max_filas + 1).collect()
     if len(filas) > max_filas:
         raise ValueError(f"Salida {nombre}: supera {max_filas} filas; ajuste el nivel de agrupación")
-    destino = carpeta / f"{nombre}.csv"
+    destino = carpeta / f"E-08_{nombre}.csv"
     with destino.open("w", newline="", encoding="utf-8-sig") as f:
         escritor = csv.writer(f)
         escritor.writerow(df.columns)
@@ -146,7 +146,7 @@ def porcentaje(parte, total):
 
 def eda_exportar_filas(filas, columnas, carpeta, nombre):
     """Escribe únicamente resultados agregados o metadatos, nunca hechos crudos."""
-    destino = carpeta / f"{nombre}.csv"
+    destino = carpeta / f"E-08_{nombre}.csv"
     with destino.open("w", newline="", encoding="utf-8-sig") as f:
         escritor = csv.DictWriter(f, fieldnames=columnas)
         escritor.writeheader()
@@ -156,7 +156,7 @@ def eda_exportar_filas(filas, columnas, carpeta, nombre):
 
 
 def analisis_eda(datos, plan, compras, cocina, carpeta):
-    """Seis etapas EDA de la semana 15, sobre todas las filas de cada fuente."""
+    """Análisis exploratorio sobre todas las filas de cada fuente."""
     import math
 
     print("\n[EDA] Perfil, nulos, distribuciones, tendencias, correlación y contingencia")
@@ -205,7 +205,7 @@ def analisis_eda(datos, plan, compras, cocina, carpeta):
         metricas = ["real_min", "estimado_min", "diferencia_min"]
         if n:
             salidas.append(exportar(validas.select(*metricas).describe(), carpeta, "EDA_descriptiva"))
-            # Cuantiles exactos globales: el snapshot es pequeño. Todos los registros
+            # Cuantiles exactos globales. Todos los registros
             # válidos participan; la aproximación agrupada es explícita.
             cuantiles = validas.approxQuantile(metricas, [0.25, 0.5, 0.75, 0.9], 0.0)
             globales = []
@@ -347,7 +347,7 @@ def analisis_eda(datos, plan, compras, cocina, carpeta):
         validas.unpersist()
 
 
-def generar_graficos_eda(carpeta):
+def generar_graficos_eda(carpeta, carpeta_graficos):
     """Figuras de EDA a partir de resúmenes pequeños calculados en Spark."""
     import math
     try:
@@ -367,12 +367,12 @@ def generar_graficos_eda(carpeta):
     creados = []
 
     def leer(nombre):
-        with (carpeta / f"{nombre}.csv").open("r", encoding="utf-8-sig", newline="") as f:
+        with (carpeta / f"E-08_{nombre}.csv").open("r", encoding="utf-8-sig", newline="") as f:
             return list(csv.DictReader(f))
 
     def guardar(fig, nombre):
         fig.tight_layout(pad=2)
-        destino = carpeta / f"{nombre}.png"
+        destino = carpeta_graficos / f"E-08_{nombre}.png"
         fig.savefig(destino, dpi=170, bbox_inches="tight")
         plt.close(fig)
         creados.append(str(destino))
@@ -761,7 +761,7 @@ def analisis_c(sesiones, carpeta):
     return resumen, salidas
 
 
-def generar_graficos(carpeta, sin_graficos=False):
+def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
     if sin_graficos:
         return []
     try:
@@ -783,7 +783,7 @@ def generar_graficos(carpeta, sin_graficos=False):
     creados = []
 
     def leer_csv(nombre):
-        with (carpeta / f"{nombre}.csv").open("r", encoding="utf-8-sig", newline="") as f:
+        with (carpeta / f"E-08_{nombre}.csv").open("r", encoding="utf-8-sig", newline="") as f:
             return list(csv.DictReader(f))
 
     def num(fila, clave):
@@ -794,7 +794,7 @@ def generar_graficos(carpeta, sin_graficos=False):
 
     def guardar(nombre):
         plt.tight_layout(pad=2)
-        destino = carpeta / f"{nombre}.png"
+        destino = carpeta_graficos / f"E-08_{nombre}.png"
         plt.savefig(destino, dpi=170, bbox_inches="tight")
         plt.close()
         creados.append(str(destino))
@@ -867,8 +867,16 @@ def main():
     args = argumentos()
     inicio_total = time.perf_counter()
     fecha_inicio = datetime.now().astimezone()
-    carpeta = Path(args.output).resolve() / fecha_inicio.strftime("ejecucion_%Y%m%d_%H%M%S")
-    carpeta.mkdir(parents=True, exist_ok=False)
+    if args.output is None:
+        base = Path(__file__).resolve().parent
+        carpeta = base / "resultados"
+        carpeta_graficos = base / "graficos"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        carpeta_graficos.mkdir(parents=True, exist_ok=True)
+    else:
+        carpeta = Path(args.output).resolve() / fecha_inicio.strftime("ejecucion_%Y%m%d_%H%M%S")
+        carpeta.mkdir(parents=True, exist_ok=False)
+        carpeta_graficos = carpeta
     reporte = {
         "version_codigo": VERSION,
         "inicio": fecha_inicio.isoformat(),
@@ -993,9 +1001,9 @@ def main():
             resumen, salidas = funcion()
             reporte["analisis"][clave] = resumen
             reporte["salidas"].extend(salidas)
-        reporte["graficos"] = generar_graficos(carpeta, args.sin_graficos)
+        reporte["graficos"] = generar_graficos(carpeta, carpeta_graficos, args.sin_graficos)
         if args.eda and not args.sin_graficos:
-            reporte["graficos"].extend(generar_graficos_eda(carpeta))
+            reporte["graficos"].extend(generar_graficos_eda(carpeta, carpeta_graficos))
         reporte["memoria_driver_jvm_fin"] = memoria_driver_jvm(spark)
         reporte["estado"] = "completado"
         print("\nANÁLISIS A, B Y C COMPLETADOS")
@@ -1008,10 +1016,11 @@ def main():
     finally:
         reporte["fin"] = datetime.now().astimezone().isoformat()
         reporte["segundos_totales"] = round(time.perf_counter() - inicio_total, 3)
-        destino = carpeta / "reporte_ejecucion.json"
+        destino = carpeta / "E-10_reporte_ejecucion.json"
         with destino.open("w", encoding="utf-8") as f:
             json.dump(reporte, f, ensure_ascii=False, indent=2, default=str)
         print(f"\nResultados en: {carpeta}")
+        print(f"Gráficos en: {carpeta_graficos}")
         print(f"Informe de ejecución: {destino}")
         if spark:
             spark.stop()
