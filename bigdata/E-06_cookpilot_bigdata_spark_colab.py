@@ -13,7 +13,7 @@ from pyspark import StorageLevel
 from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 FUENTES = {
     "planning": "dbo.fact_planning",
     "shopping": "dbo.fact_shopping_item",
@@ -37,6 +37,7 @@ def argumentos():
     p.add_argument("--cores", type=int, default=2, help="Núcleos locales de Spark")
     p.add_argument("--partitions", type=int, default=4, help="Particiones de transformación")
     p.add_argument("--window-days", type=int, default=7, help="Ventana de asociación no causal")
+    p.add_argument("--eda", action="store_true", help="Ejecutar análisis exploratorio completo adicional")
     p.add_argument("--sin-graficos", action="store_true")
     a = p.parse_args()
     if not 1 <= a.cores <= 64 or not 1 <= a.partitions <= 128:
@@ -155,6 +156,370 @@ def exportar(df, carpeta, nombre, max_filas=10000):
 
 def porcentaje(parte, total):
     return round(100 * parte / total, 2) if total else None
+
+
+def eda_exportar_filas(filas, columnas, carpeta, nombre):
+    """Escribe únicamente resultados agregados o metadatos, nunca hechos crudos."""
+    destino = carpeta / f"{nombre}.csv"
+    with destino.open("w", newline="", encoding="utf-8-sig") as f:
+        escritor = csv.DictWriter(f, fieldnames=columnas)
+        escritor.writeheader()
+        escritor.writerows(filas)
+    print(f"  {destino.name}: {len(filas)} filas")
+    return {"archivo": str(destino), "filas": len(filas)}
+
+
+def analisis_eda(datos, plan, compras, cocina, carpeta):
+    """Seis etapas EDA de la semana 15, sobre todas las filas de cada fuente."""
+    import math
+
+    print("\n[EDA] Perfil, nulos, distribuciones, tendencias, correlación y contingencia")
+    inicio = time.perf_counter()
+    salidas = []
+    perfil, nulos = [], []
+
+    # 1 y 2. Esquema, volumen y nulos por columna en las ocho fuentes originales.
+    # Se audita antes de cualquier imputación; NULL no equivale a cero.
+    for nombre, df in datos.items():
+        df.printSchema()
+        campos = df.schema.fields
+        r = df.agg(
+            F.count(F.lit(1)).alias("_total"),
+            *[F.count(F.when(F.col(c.name).isNull(), 1)).alias(f"_n{i}")
+              for i, c in enumerate(campos)]
+        ).first()
+        total = int(r["_total"])
+        perfil.append({"tabla": nombre, "filas": total, "columnas": len(campos)})
+        for i, c in enumerate(campos):
+            cantidad = int(r[f"_n{i}"])
+            nulos.append({
+                "tabla": nombre, "columna": c.name, "tipo": c.dataType.simpleString(),
+                "filas": total, "nulos": cantidad, "nulos_pct": porcentaje(cantidad, total),
+            })
+    salidas.append(eda_exportar_filas(perfil, ["tabla", "filas", "columnas"], carpeta, "EDA_perfil"))
+    salidas.append(eda_exportar_filas(nulos, ["tabla", "columna", "tipo", "filas", "nulos", "nulos_pct"], carpeta, "EDA_nulos"))
+
+    # 3. Mismo criterio de validez que el análisis C. No se eliminan outliers
+    # de la población: se identifican y cuantifican, sin alterar los análisis A/B/C.
+    validas = cocina.filter(
+        (F.col("sesion_finalizada") == 1)
+        & F.col("actual_duration_min").isNotNull()
+        & (F.col("actual_duration_min") >= 0)
+        & F.col("estimated_duration_min").isNotNull()
+        & (F.col("estimated_duration_min") > 0)
+    ).select(
+        "categoria", "mes",
+        F.col("actual_duration_min").cast("double").alias("real_min"),
+        F.col("estimated_duration_min").cast("double").alias("estimado_min"),
+        (F.col("actual_duration_min") - F.col("estimated_duration_min")).cast("double").alias("diferencia_min"),
+    ).persist(StorageLevel.MEMORY_AND_DISK)
+
+    try:
+        n = validas.count()
+        metricas = ["real_min", "estimado_min", "diferencia_min"]
+        if n:
+            salidas.append(exportar(validas.select(*metricas).describe(), carpeta, "EDA_descriptiva"))
+            # Cuantiles exactos globales: el snapshot es pequeño. Todos los registros
+            # válidos participan; la aproximación agrupada es explícita.
+            cuantiles = validas.approxQuantile(metricas, [0.25, 0.5, 0.75, 0.9], 0.0)
+            globales = []
+            for metrica, (q1, mediana, q3, p90) in zip(metricas, cuantiles):
+                iqr = q3 - q1
+                inferior, superior = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+                c = F.col(metrica)
+                atipico = (c < inferior) | (c > superior)
+                a = validas.agg(
+                    F.avg(c).alias("media"), F.stddev_samp(c).alias("desv_estandar"),
+                    F.min(c).alias("minimo"), F.max(c).alias("maximo"),
+                    F.sum(F.when(atipico, 1).otherwise(0)).alias("outliers"),
+                    F.min(F.when(~atipico, c)).alias("bigote_inferior"),
+                    F.max(F.when(~atipico, c)).alias("bigote_superior"),
+                ).first().asDict()
+                globales.append(dict(metrica=metrica, n=n, q1=q1, mediana=mediana, q3=q3,
+                    p90=p90, iqr=iqr, limite_inferior=inferior, limite_superior=superior,
+                    outliers_pct=porcentaje(a["outliers"], n), **a))
+        else:
+            globales = []
+            salidas.append(exportar(validas.select(*metricas).describe(), carpeta, "EDA_descriptiva"))
+        campos_iqr = ["metrica", "n", "media", "desv_estandar", "minimo", "q1", "mediana", "q3",
+                      "p90", "maximo", "iqr", "limite_inferior", "limite_superior",
+                      "bigote_inferior", "bigote_superior", "outliers", "outliers_pct"]
+        salidas.append(eda_exportar_filas(globales, campos_iqr, carpeta, "EDA_iqr_global"))
+
+        # IQR por categoría y métrica, con bigotes de Tukey (observados dentro de
+        # los límites), no percentiles arbitrarios. Cada grupo conserva su n.
+        largo = validas.select("categoria", F.lit(metricas[0]).alias("metrica"), F.col(metricas[0]).alias("valor"))
+        for metrica in metricas[1:]:
+            largo = largo.unionByName(validas.select("categoria", F.lit(metrica).alias("metrica"), F.col(metrica).alias("valor")))
+        grupos = largo.groupBy("categoria", "metrica").agg(
+            F.count("valor").alias("n"),
+            F.avg("valor").alias("media"), F.stddev_samp("valor").alias("desv_estandar"),
+            F.min("valor").alias("minimo"), F.max("valor").alias("maximo"),
+            F.percentile_approx("valor", [0.25, 0.5, 0.75, 0.9], 10000).alias("q"),
+        ).select("*", F.col("q")[0].alias("q1"), F.col("q")[1].alias("mediana"),
+                 F.col("q")[2].alias("q3"), F.col("q")[3].alias("p90")).drop("q")
+        grupos = (grupos.withColumn("iqr", F.col("q3") - F.col("q1"))
+                  .withColumn("limite_inferior", F.col("q1") - 1.5 * F.col("iqr"))
+                  .withColumn("limite_superior", F.col("q3") + 1.5 * F.col("iqr")))
+        clasificados = largo.join(grupos.select("categoria", "metrica", "limite_inferior", "limite_superior"),
+                                  ["categoria", "metrica"], "inner")
+        fuera = (F.col("valor") < F.col("limite_inferior")) | (F.col("valor") > F.col("limite_superior"))
+        extremos = clasificados.groupBy("categoria", "metrica").agg(
+            F.sum(F.when(fuera, 1).otherwise(0)).alias("outliers"),
+            F.min(F.when(~fuera, F.col("valor"))).alias("bigote_inferior"),
+            F.max(F.when(~fuera, F.col("valor"))).alias("bigote_superior"),
+        )
+        por_categoria = (grupos.join(extremos, ["categoria", "metrica"])
+                         .withColumn("outliers_pct", F.round(100.0 * F.col("outliers") / F.col("n"), 2))
+                         .select("categoria", *campos_iqr).orderBy("metrica", "categoria"))
+        salidas.append(exportar(por_categoria, carpeta, "EDA_iqr_categoria"))
+
+        # Histograma de ambas duraciones. Los intervalos se construyen en
+        # log(1 + minutos) para conservar la cola completa y los ceros.
+        hist = []
+        dispersion = []
+        if n:
+            maximo = max(x["maximo"] for x in globales if x["metrica"] in metricas[:2])
+            limite_log = max(math.log1p(maximo), 1e-9) + 1e-9
+            bins = 30
+            bordes = [limite_log * i / bins for i in range(bins + 1)]
+            for metrica in metricas[:2]:
+                edges, counts = (validas.select(F.log1p(metrica).alias("v")).rdd
+                                 .map(lambda fila: float(fila[0])).histogram(bordes))
+                if sum(counts) != n:
+                    raise RuntimeError(f"Histograma EDA incompleto: {metrica}")
+                hist.extend({"metrica": metrica, "desde_log": float(edges[i]),
+                             "hasta_log": float(edges[i+1]), "frecuencia": int(cantidad)}
+                            for i, cantidad in enumerate(counts))
+            # Dispersión agregada 30x30: no se colectan sesiones individuales.
+            paso = limite_log / bins
+            celdas = validas.select(
+                F.least(F.lit(bins - 1), F.floor(F.log1p("estimado_min") / paso)).alias("x"),
+                F.least(F.lit(bins - 1), F.floor(F.log1p("real_min") / paso)).alias("y"),
+            ).groupBy("x", "y").count().orderBy("x", "y")
+            dispersion = [{"estimado_log": (int(r["x"]) + 0.5) * paso,
+                           "real_log": (int(r["y"]) + 0.5) * paso,
+                           "frecuencia": int(r["count"])} for r in celdas.collect()]
+            if sum(x["frecuencia"] for x in dispersion) != n:
+                raise RuntimeError("Dispersión EDA incompleta")
+        salidas.append(eda_exportar_filas(hist, ["metrica", "desde_log", "hasta_log", "frecuencia"], carpeta, "EDA_histograma"))
+        salidas.append(eda_exportar_filas(dispersion, ["estimado_log", "real_log", "frecuencia"], carpeta, "EDA_dispersion"))
+
+        # 4. Tendencias y diferencia intermensual mediante lag y Window.
+        series = []
+        for nombre, df in [("planificaciones", plan), ("productos_compra", compras), ("sesiones", cocina)]:
+            series.append(df.groupBy("mes").agg(F.count(F.lit(1)).cast("double").alias("valor"))
+                          .withColumn("metrica", F.lit(nombre)))
+        series.append(validas.groupBy("mes").agg(F.avg("real_min").alias("valor"))
+                      .withColumn("metrica", F.lit("duracion_real_media_min")))
+        mensual = series[0]
+        for serie in series[1:]:
+            mensual = mensual.unionByName(serie)
+        ventana = Window.partitionBy("metrica").orderBy("mes")
+        mensual = (mensual.withColumn("anterior", F.lag("valor").over(ventana))
+                   .withColumn("mes_anterior", F.lag("mes").over(ventana))
+                   .withColumn("consecutivo", F.col("mes") == F.date_format(
+                       F.add_months(F.to_date(F.concat("mes_anterior", F.lit("-01"))), 1), "yyyy-MM"))
+                   .withColumn("variacion", F.when(F.col("consecutivo"), F.col("valor") - F.col("anterior")))
+                   .withColumn("variacion_pct", F.when(F.col("consecutivo") & (F.col("anterior") != 0),
+                       F.round(100.0 * F.col("variacion") / F.col("anterior"), 2)))
+                   .select("metrica", "mes", "valor", "mes_anterior", "anterior", "variacion", "variacion_pct")
+                   .orderBy("metrica", "mes"))
+        salidas.append(exportar(mensual, carpeta, "EDA_tendencias_mensuales"))
+
+        # 5. Pearson sobre pares válidos completos, no sobre medias por categoría.
+        r = None
+        if n >= 2:
+            varianzas = validas.agg(F.variance("real_min").alias("real"), F.variance("estimado_min").alias("estimado")).first()
+            if (varianzas["real"] or 0) > 0 and (varianzas["estimado"] or 0) > 0:
+                valor = validas.stat.corr("estimado_min", "real_min", "pearson")
+                if valor is not None and math.isfinite(valor):
+                    r = float(valor)
+        salidas.append(eda_exportar_filas([{"variable_x": "estimado_min", "variable_y": "real_min",
+            "metodo": "Pearson", "n": n, "r": r}], ["variable_x", "variable_y", "metodo", "n", "r"], carpeta, "EDA_correlacion"))
+
+        # 6. Tabla de contingencia sobre todas las sesiones, incluso las no finalizadas.
+        cruzada = (cocina.select("categoria", F.coalesce(F.col("status_code"), F.lit("sin_estado")).alias("estado"))
+                   .stat.crosstab("categoria", "estado"))
+        salidas.append(exportar(cruzada.orderBy(F.col(cruzada.columns[0])), carpeta, "EDA_contingencia"))
+        resumen = {
+            "tablas_perfiladas": len(perfil),
+            "columnas_auditadas": len(nulos),
+            "columnas_con_nulos": sum(x["nulos"] > 0 for x in nulos),
+            "sesiones_totales": next(x["filas"] for x in perfil if x["tabla"] == "cooking"),
+            "sesiones_validas_duracion": n,
+            "iqr_global": globales, "correlacion_pearson": r,
+            "criterio": "Finalizadas, duración registrada >=0 y estimada >0; IQR de Tukey 1.5; no se eliminan atípicos.",
+            "nota_nulos": "Nulos de fuentes sin imputación; distinguir campos opcionales de campos requeridos.",
+            "nota_tendencias": "Meses extremos pueden estar incompletos; variación solo entre meses consecutivos.",
+            "nota_cuantiles": "Global exacto; por categoría percentile_approx con accuracy=10000.",
+            "segundos": round(time.perf_counter() - inicio, 3),
+        }
+        print(f"  EDA: {n} sesiones con tiempos válidos; Pearson={r}")
+        return resumen, salidas
+    finally:
+        validas.unpersist()
+
+
+def generar_graficos_eda(carpeta):
+    """Figuras de EDA a partir de resúmenes pequeños calculados en Spark."""
+    import math
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.ticker import FuncFormatter
+    except ImportError:
+        print("AVISO: matplotlib no disponible; los resultados EDA CSV se conservan.")
+        return []
+
+    fondo, panel, texto, gris = "#080000", "#181516", "#F4F3F0", "#A0A0A0"
+    amarillo, azul, verde = "#E9A80E", "#67A6EA", "#4DBAA8"
+    estilo = {"figure.facecolor": fondo, "axes.facecolor": panel, "axes.edgecolor": gris,
+              "axes.labelcolor": texto, "text.color": texto, "xtick.color": texto,
+              "ytick.color": texto, "font.size": 11, "grid.alpha": 0.16, "savefig.facecolor": fondo}
+    creados = []
+
+    def leer(nombre):
+        with (carpeta / f"{nombre}.csv").open("r", encoding="utf-8-sig", newline="") as f:
+            return list(csv.DictReader(f))
+
+    def guardar(fig, nombre):
+        fig.tight_layout(pad=2)
+        destino = carpeta / f"{nombre}.png"
+        fig.savefig(destino, dpi=170, bbox_inches="tight")
+        plt.close(fig)
+        creados.append(str(destino))
+        print(f"  {destino.name}")
+
+    def titulo(ax, texto_titulo):
+        ax.set_title(texto_titulo, loc="left", fontsize=15, fontweight="bold")
+
+    def minutos(v, _):
+        return f"{math.expm1(v):,.0f}" if v < 30 else ""
+
+    with plt.rc_context(estilo):
+        nulos = leer("EDA_nulos")
+        positivos = sorted((r for r in nulos if float(r["nulos_pct"] or 0) > 0),
+                           key=lambda r: float(r["nulos_pct"]), reverse=True)
+        fig, ax = plt.subplots(figsize=(11, 5.8))
+        titulo(ax, "Completitud de las ocho fuentes")
+        if positivos:
+            top = positivos[:12][::-1]
+            valores = [float(r["nulos_pct"]) for r in top]
+            barras = ax.barh([f'{r["tabla"]}.{r["columna"]}' for r in top], valores, color=azul)
+            ax.bar_label(barras, labels=[f"{v:.1f}%" for v in valores], padding=3, color=texto)
+            ax.set_xlim(0, 112)
+            ax.set_xlabel(f"Valores nulos (%) · {len(positivos)} de {len(nulos)} columnas con nulos")
+            ax.grid(axis="x")
+        else:
+            ax.text(.5, .5, f"Sin nulos en {len(nulos)} columnas auditadas", ha="center", va="center", transform=ax.transAxes)
+            ax.set_axis_off()
+        guardar(fig, "EDA_completitud")
+
+        globales = {r["metrica"]: r for r in leer("EDA_iqr_global")}
+        hist = leer("EDA_histograma")
+        if hist:
+            fig, ax = plt.subplots(figsize=(11, 5.6))
+            for metrica, color, etiqueta in [("real_min", azul, "Registrada"), ("estimado_min", amarillo, "Estimada")]:
+                filas = [r for r in hist if r["metrica"] == metrica]
+                edges = [float(r["desde_log"]) for r in filas] + [float(filas[-1]["hasta_log"])]
+                ax.stairs([int(r["frecuencia"]) for r in filas], edges, color=color, linewidth=2, label=etiqueta)
+            for metrica, color in [("real_min", azul), ("estimado_min", amarillo)]:
+                ax.axvline(math.log1p(float(globales[metrica]["mediana"])), color=color, linestyle="--", alpha=.8)
+            ax.xaxis.set_major_formatter(FuncFormatter(minutos))
+            ax.set_xlabel("Duración (min) · escala log(1 + minutos); líneas discontinuas: medianas")
+            ax.set_ylabel("Sesiones")
+            titulo(ax, "Distribución de tiempos registrados y estimados")
+            ax.legend(frameon=False, labelcolor=texto)
+            ax.grid(axis="y")
+            guardar(fig, "EDA_distribucion_duracion")
+
+        categorias = leer("EDA_iqr_categoria")
+        # Se muestran hasta 10 categorías con más observaciones y n >= 20;
+        # todos los grupos y las tres métricas se conservan en CSV.
+        grupos = sorted((r for r in categorias if r["metrica"] == "real_min" and int(r["n"]) >= 20),
+                        key=lambda r: (-int(r["n"]), r["categoria"]))[:10]
+        if grupos:
+            grupos.sort(key=lambda r: float(r["mediana"]))
+            stats = [{"label": f'{r["categoria"]} (n={r["n"]}; atíp.={r["outliers"]})',
+                      "q1": float(r["q1"]), "med": float(r["mediana"]), "q3": float(r["q3"]),
+                      "whislo": float(r["bigote_inferior"]), "whishi": float(r["bigote_superior"]),
+                      "mean": float(r["media"]), "fliers": []} for r in grupos]
+            fig, ax = plt.subplots(figsize=(12, 6.5))
+            ax.bxp(stats, vert=False, showfliers=False, showmeans=True, patch_artist=True,
+                   boxprops={"facecolor": azul, "alpha": .55}, medianprops={"color": amarillo, "linewidth": 2},
+                   whiskerprops={"color": gris}, capprops={"color": gris},
+                   meanprops={"marker": "D", "markerfacecolor": verde, "markeredgecolor": verde})
+            ax.set_xlabel("Minutos · bigotes IQR 1,5; atípicos contabilizados en las etiquetas")
+            titulo(ax, "Duración registrada por categoría · 10 grupos con más sesiones")
+            ax.grid(axis="x")
+            guardar(fig, "EDA_boxplot_duracion")
+
+        puntos = leer("EDA_dispersion")
+        if puntos:
+            fig, ax = plt.subplots(figsize=(9, 7))
+            x = [float(r["estimado_log"]) for r in puntos]
+            y = [float(r["real_log"]) for r in puntos]
+            frec = [int(r["frecuencia"]) for r in puntos]
+            puntos_g = ax.scatter(x, y, c=frec, s=12, cmap="viridis", alpha=.9,
+                                  norm=matplotlib.colors.LogNorm(vmin=1, vmax=max(2, max(frec))))
+            limite = math.log1p(max(float(globales[m]["maximo"]) for m in ("real_min", "estimado_min")))
+            ax.plot([0, limite], [0, limite], color=amarillo, linestyle="--", label="Real = estimado")
+            ax.set_xlim(0, limite * 1.03)
+            ax.set_ylim(0, limite * 1.03)
+            ax.xaxis.set_major_formatter(FuncFormatter(minutos))
+            ax.yaxis.set_major_formatter(FuncFormatter(minutos))
+            ax.set_xlabel("Tiempo estimado (min; escala log1p)")
+            ax.set_ylabel("Tiempo registrado (min; escala log1p)")
+            corr = leer("EDA_correlacion")[0]
+            r = f'{float(corr["r"]):.3f}' if corr["r"] else "no definido"
+            titulo(ax, f'Asociación de tiempos · Pearson r = {r} · n = {corr["n"]}')
+            fig.colorbar(puntos_g, ax=ax, label="Sesiones por celda")
+            ax.legend(frameon=False, labelcolor=texto)
+            ax.grid(alpha=.12)
+            guardar(fig, "EDA_correlacion_tiempos")
+
+        tendencia = leer("EDA_tendencias_mensuales")
+        if tendencia:
+            fig, (ax, ax2) = plt.subplots(2, 1, figsize=(11, 7), sharex=True)
+            for nombre, color, etiqueta in [
+                ("planificaciones", azul, "Planificaciones"),
+                ("productos_compra", amarillo, "Productos de compra"),
+                ("sesiones", verde, "Sesiones"),
+            ]:
+                filas = [r for r in tendencia if r["metrica"] == nombre]
+                ax.plot([r["mes"] for r in filas], [float(r["valor"]) for r in filas], marker="o", color=color, label=etiqueta)
+            ax.set_ylabel("Registros")
+            titulo(ax, "Actividad mensual · los meses extremos pueden ser parciales")
+            ax.legend(frameon=False, labelcolor=texto)
+            ax.grid(axis="y")
+            filas = [r for r in tendencia if r["metrica"] == "duracion_real_media_min"]
+            ax2.plot([r["mes"] for r in filas], [float(r["valor"]) for r in filas], marker="o", color=azul)
+            ax2.set_ylabel("Minutos")
+            titulo(ax2, "Duración registrada promedio por mes")
+            ax2.grid(axis="y")
+            guardar(fig, "EDA_tendencias")
+
+        cruces = leer("EDA_contingencia")
+        if cruces:
+            columnas = list(cruces[0])
+            clave, estados = columnas[0], columnas[1:]
+            top = sorted(cruces, key=lambda r: -sum(int(r[k]) for k in estados))[:12]
+            if estados and top:
+                fig, ax = plt.subplots(figsize=(11, 6.8))
+                matriz = [[int(r[k]) for k in estados] for r in top]
+                im = ax.imshow(matriz, cmap="Blues", aspect="auto")
+                ax.set_xticks(range(len(estados)), estados, rotation=20, ha="right")
+                ax.set_yticks(range(len(top)), [r[clave] for r in top])
+                umbral = max(max(fila) for fila in matriz) / 2
+                for i, fila in enumerate(matriz):
+                    for j, v in enumerate(fila):
+                        ax.text(j, i, str(v), ha="center", va="center", color="white" if v > umbral else "#080000", fontsize=9)
+                titulo(ax, "Estados de sesión por categoría · 12 categorías con más registros")
+                fig.colorbar(im, ax=ax, label="Sesiones")
+                guardar(fig, "EDA_contingencia_estados")
+    return creados
 
 
 def analisis_a(plan, compras, sesiones, origenes, carpeta, ventana):
@@ -624,6 +989,12 @@ def main():
             reporte["advertencias"].append(f"Estados no contemplados en la tasa terminal: {codigos_nuevos}")
         print("  Estados de sesión:", estados_vistos)
 
+        reporte["configuracion"]["eda"] = args.eda
+        if args.eda:
+            resumen_eda, salidas_eda = analisis_eda(datos, plan, compras, cocina, carpeta)
+            reporte["eda"] = resumen_eda
+            reporte["salidas"].extend(salidas_eda)
+
         for clave, funcion in [
             ("A", lambda: analisis_a(plan, compras, cocina, origenes, carpeta, args.window_days)),
             ("B", lambda: analisis_b(plan, compras, cocina, dim_fecha, carpeta)),
@@ -633,6 +1004,8 @@ def main():
             reporte["analisis"][clave] = resumen
             reporte["salidas"].extend(salidas)
         reporte["graficos"] = generar_graficos(carpeta, args.sin_graficos)
+        if args.eda and not args.sin_graficos:
+            reporte["graficos"].extend(generar_graficos_eda(carpeta))
         reporte["memoria_driver_jvm_fin"] = memoria_driver_jvm(spark)
         reporte["estado"] = "completado"
         print("\nANÁLISIS A, B Y C COMPLETADOS")
@@ -652,6 +1025,7 @@ def main():
         print(f"Informe de ejecución: {destino}")
         if spark:
             spark.stop()
+    return carpeta
 
 
 if __name__ == "__main__":
