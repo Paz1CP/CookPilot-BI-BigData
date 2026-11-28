@@ -52,6 +52,7 @@ def argumentos():
     p.add_argument("--window-days", type=int, default=7, help="Ventana de asociación no causal")
     p.add_argument("--eda", action="store_true", help="Ejecutar análisis exploratorio completo adicional")
     p.add_argument("--sin-graficos", action="store_true")
+    p.add_argument("--presentacion", action="store_true", help="Mostrar tablas y paneles en terminal, incluso sin TTY")
     a = p.parse_args()
     if not 1 <= a.cores <= 64 or not 1 <= a.partitions <= 128:
         p.error("--cores y --partitions deben ser positivos y estar dentro de los límites")
@@ -761,7 +762,7 @@ def analisis_c(sesiones, carpeta):
     return resumen, salidas
 
 
-def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
+def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False, grupo=None):
     if sin_graficos:
         return []
     try:
@@ -800,7 +801,7 @@ def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
         creados.append(str(destino))
         print(f"  {destino.name}")
 
-    a = leer_csv("A_recorrido_mensual")
+    a = leer_csv("A_recorrido_mensual") if grupo in (None, "A") else []
     if a:
         fig, ax = plt.subplots(figsize=(11, 5.5))
         m = [r["mes"] for r in a]
@@ -815,7 +816,7 @@ def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
         ax.legend(frameon=False, labelcolor=texto, loc="upper left", fontsize=9)
         guardar("A_recorrido_culinario")
 
-    b = leer_csv("B_actividad_mensual")
+    b = leer_csv("B_actividad_mensual") if grupo in (None, "B") else []
     if b:
         fig, ax = plt.subplots(figsize=(11, 5.5))
         meses = [r["mes"] for r in b]
@@ -833,7 +834,7 @@ def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
         ax.legend(frameon=False, labelcolor=texto)
         guardar("B_comportamiento_usuarios")
 
-    c = leer_csv("C_categorias")
+    c = leer_csv("C_categorias") if grupo in (None, "C") else []
     c = [r for r in c if num(r, "sesiones_terminales") >= 20 and r.get("finalizacion_pct")]
     c.sort(key=lambda r: num(r, "finalizacion_pct"))
     if c:
@@ -848,7 +849,7 @@ def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
         ax.legend(frameon=False, labelcolor=texto)
         guardar("C_finalizacion_por_categoria")
 
-    r = leer_csv("B_recurrencia_mensual")
+    r = leer_csv("B_recurrencia_mensual") if grupo in (None, "B") else []
     if r:
         fig, ax = plt.subplots(figsize=(10, 5))
         meses = [fila["mes"] for fila in r]
@@ -863,8 +864,145 @@ def generar_graficos(carpeta, carpeta_graficos, sin_graficos=False):
     return creados
 
 
+# Capa de presentación: consume únicamente resultados ya materializados.
+def filas_csv(carpeta, nombre):
+    with (carpeta / f"E-08_{nombre}.csv").open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def valor_visual(v):
+    if v is None or v == "":
+        return "—"
+    if isinstance(v, bool):
+        return "Sí" if v else "No"
+    if isinstance(v, int):
+        return f"{v:,}".replace(",", " ")
+    if isinstance(v, float):
+        return f"{v:,.4f}".rstrip("0").rstrip(".")
+    return str(v)
+
+
+def tasa_visual(parte, total):
+    v = porcentaje(parte, total)
+    return f"{v:.2f} %" if v is not None else "—"
+
+
+def indicadores_visual(grupo, resumen, carpeta):
+    if grupo == "EDA":
+        auditadas = resumen["columnas_auditadas"]
+        return {"Columnas auditadas": auditadas,
+                "Columnas sin nulos": tasa_visual(auditadas - resumen["columnas_con_nulos"], auditadas),
+                "Sesiones con tiempos válidos": resumen["sesiones_validas_duracion"],
+                "Pearson (r)": resumen["correlacion_pearson"]}
+    if grupo == "A":
+        return {"Planificaciones": resumen["planificaciones"],
+                "Con productos marcados": tasa_visual(resumen["planes_con_items_compra"], resumen["planificaciones"]),
+                "Con sesión asociada": tasa_visual(resumen["planes_con_sesion_asociada_estimada"], resumen["planificaciones"])}
+    if grupo == "B":
+        filas = filas_csv(carpeta, "B_recurrencia_mensual")
+        ult = filas[-1] if filas else {}
+        return {"Usuarios activos": resumen["usuarios_activos"], "Meses observados": resumen["meses_observados"],
+                "Última recurrencia disponible": f"{ult['recurrencia_pct']} %" if ult.get("recurrencia_pct") else "—"}
+    if grupo == "C":
+        filas = filas_csv(carpeta, "C_mensual")
+        def total(k):
+            return sum(int(float(f[k] or 0)) for f in filas)
+        return {"Sesiones registradas": total("sesiones_registradas"),
+                "Finalización": tasa_visual(total("sesiones_finalizadas"), total("sesiones_terminales")),
+                "Dentro de ±20 %": tasa_visual(total("sesiones_dentro_20pct"), total("sesiones_tiempo_valido")),
+                "Diferencias inconsistentes": resumen["diferencias_almacenadas_distintas_del_calculo"]}
+    return {}
+
+
+def tablas_visual(grupo):
+    return {
+        "EDA": [("EDA_perfil", None), ("EDA_nulos", ["tabla", "columna", "nulos", "nulos_pct"]),
+                ("EDA_iqr_global", ["metrica", "n", "q1", "mediana", "q3", "iqr", "outliers", "outliers_pct"]),
+                ("EDA_tendencias_mensuales", None), ("EDA_contingencia", None)],
+        "A": [("A_recorrido_mensual", None)],
+        "B": [("B_actividad_mensual", None), ("B_recurrencia_mensual", None), ("B_perfiles_usuarios", None)],
+        "C": [("C_mensual", ["mes", "sesiones_registradas", "sesiones_finalizadas", "finalizacion_pct", "sesiones_dentro_20pct_pct"]),
+              ("C_categorias", ["categoria", "sesiones_terminales", "sesiones_finalizadas", "finalizacion_pct", "sesiones_dentro_20pct_pct"])]
+    }.get(grupo, [])
+
+
+def vista_filas(carpeta, nombre, columnas):
+    filas = filas_csv(carpeta, nombre)
+    if nombre == "EDA_nulos":
+        filas = [f for f in filas if int(f["nulos"] or 0) > 0]
+    if columnas:
+        filas = [{k: f[k] for k in columnas if k in f} for f in filas]
+    return filas
+
+
+# Rich es opcional; la ejecución no interactiva conserva los logs del benchmark.
+_PRESENTAR = False
+_CONSOLA = None
+_TIEMPO_VISTA = 0.0
+
+
+def vista_terminal(titulo, datos=None, filas=None):
+    global _CONSOLA, _TIEMPO_VISTA
+    if not _PRESENTAR:
+        return
+    inicio = time.perf_counter()
+    try:
+        try:
+            from rich.console import Console
+            from rich.table import Table
+            from rich.text import Text
+        except ImportError:
+            print("\n" + "=" * 72 + "\n" + titulo, flush=True)
+            for k, v in (datos or {}).items():
+                print(f"  {k}: {valor_visual(v)}")
+            for f in (filas or [])[:12]:
+                print("  " + " | ".join(f"{k}: {valor_visual(v)}" for k, v in f.items()))
+            return
+        if _CONSOLA is None:
+            _CONSOLA = Console()
+        _CONSOLA.rule(Text(titulo, style="bold #E9A80E"))
+        if datos:
+            t = Table(show_header=False, box=None)
+            t.add_column(style="#67A6EA")
+            t.add_column(style="bold #E9A80E")
+            for k, v in datos.items():
+                t.add_row(Text(k), Text(valor_visual(v)))
+            _CONSOLA.print(t)
+        if filas:
+            columnas = list(dict.fromkeys(k for f in filas[:12] for k in f))
+            t = Table(header_style="bold #67A6EA", border_style="#4DBAA8")
+            for k in columnas:
+                t.add_column(k)
+            for f in filas[:12]:
+                t.add_row(*(Text(valor_visual(f.get(k))) for k in columnas))
+            _CONSOLA.print(t)
+            if len(filas) > 12:
+                _CONSOLA.print(f"Vista: 12 de {len(filas)} filas")
+    finally:
+        _TIEMPO_VISTA += time.perf_counter() - inicio
+
+
+def vista_analisis_terminal(grupo, resumen, carpeta):
+    global _TIEMPO_VISTA
+    if not _PRESENTAR:
+        return
+    inicio = time.perf_counter()
+    previo = _TIEMPO_VISTA
+    try:
+        vista_terminal(f"Análisis {grupo} | completado", indicadores_visual(grupo, resumen, carpeta))
+        for nombre, columnas in tablas_visual(grupo):
+            ruta = carpeta / f"E-08_{nombre}.csv"
+            if ruta.is_file():
+                vista_terminal(nombre, filas=vista_filas(carpeta, nombre, columnas))
+    finally:
+        _TIEMPO_VISTA = previo + time.perf_counter() - inicio
+
+
 def main():
+    global _PRESENTAR, _TIEMPO_VISTA
     args = argumentos()
+    _PRESENTAR = args.presentacion or (sys.stdout.isatty() and args.output is None)
+    _TIEMPO_VISTA = 0.0
     inicio_total = time.perf_counter()
     fecha_inicio = datetime.now().astimezone()
     if args.output is None:
@@ -913,6 +1051,7 @@ def main():
         )
         reporte["memoria_driver_jvm_inicio"] = memoria_driver_jvm(spark)
         print(f"CookPilot Big Data {VERSION} | Spark {spark.version} | SQL Server {args.host}:{args.port}")
+        vista_terminal("01 · Motor Spark y configuración", {**reporte["entorno"], **reporte["configuracion"]})
         datos = {}
         for clave, tabla in FUENTES.items():
             try:
@@ -987,11 +1126,13 @@ def main():
             reporte["advertencias"].append(f"Estados no contemplados en la tasa terminal: {codigos_nuevos}")
         print("  Estados de sesión:", estados_vistos)
 
+        vista_terminal("02 · Fuentes y calidad", reporte["periodo_datos"], reporte["calidad"])
         reporte["configuracion"]["eda"] = args.eda
         if args.eda:
             resumen_eda, salidas_eda = analisis_eda(datos, plan, compras, cocina, carpeta)
             reporte["eda"] = resumen_eda
             reporte["salidas"].extend(salidas_eda)
+            vista_analisis_terminal("EDA", resumen_eda, carpeta)
 
         for clave, funcion in [
             ("A", lambda: analisis_a(plan, compras, cocina, origenes, carpeta, args.window_days)),
@@ -1001,9 +1142,11 @@ def main():
             resumen, salidas = funcion()
             reporte["analisis"][clave] = resumen
             reporte["salidas"].extend(salidas)
+            vista_analisis_terminal(clave, resumen, carpeta)
         reporte["graficos"] = generar_graficos(carpeta, carpeta_graficos, args.sin_graficos)
         if args.eda and not args.sin_graficos:
             reporte["graficos"].extend(generar_graficos_eda(carpeta, carpeta_graficos))
+        vista_terminal("06 · Figuras generadas", {"PNG": len(reporte["graficos"])}, [{"Archivo": Path(p).name} for p in reporte["graficos"]])
         reporte["memoria_driver_jvm_fin"] = memoria_driver_jvm(spark)
         reporte["estado"] = "completado"
         print("\nANÁLISIS A, B Y C COMPLETADOS")
@@ -1015,7 +1158,7 @@ def main():
         raise
     finally:
         reporte["fin"] = datetime.now().astimezone().isoformat()
-        reporte["segundos_totales"] = round(time.perf_counter() - inicio_total, 3)
+        reporte["segundos_totales"] = round(time.perf_counter() - inicio_total - _TIEMPO_VISTA, 3)
         destino = carpeta / "E-10_reporte_ejecucion.json"
         with destino.open("w", encoding="utf-8") as f:
             json.dump(reporte, f, ensure_ascii=False, indent=2, default=str)
@@ -1024,6 +1167,7 @@ def main():
         print(f"Informe de ejecución: {destino}")
         if spark:
             spark.stop()
+        vista_terminal("Resumen de ejecución", {"Estado": reporte["estado"], "Tiempo (s)": reporte["segundos_totales"], "CSV": len(reporte["salidas"]), "PNG": len(reporte["graficos"]), "Reporte": destino})
     return carpeta
 
 
