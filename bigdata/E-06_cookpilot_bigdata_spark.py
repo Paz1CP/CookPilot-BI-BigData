@@ -1128,11 +1128,16 @@ def main():
 
         vista_terminal("02 · Fuentes y calidad", reporte["periodo_datos"], reporte["calidad"])
         reporte["configuracion"]["eda"] = args.eda
+        figuras_eda = []
+        figuras_abc = []
         if args.eda:
             resumen_eda, salidas_eda = analisis_eda(datos, plan, compras, cocina, carpeta)
             reporte["eda"] = resumen_eda
             reporte["salidas"].extend(salidas_eda)
             vista_analisis_terminal("EDA", resumen_eda, carpeta)
+            if _PRESENTAR and not args.sin_graficos:
+                figuras_eda = generar_graficos_eda(carpeta, carpeta_graficos)
+                reporte["graficos"] = list(figuras_eda)
 
         for clave, funcion in [
             ("A", lambda: analisis_a(plan, compras, cocina, origenes, carpeta, args.window_days)),
@@ -1143,9 +1148,15 @@ def main():
             reporte["analisis"][clave] = resumen
             reporte["salidas"].extend(salidas)
             vista_analisis_terminal(clave, resumen, carpeta)
-        reporte["graficos"] = generar_graficos(carpeta, carpeta_graficos, args.sin_graficos)
-        if args.eda and not args.sin_graficos:
-            reporte["graficos"].extend(generar_graficos_eda(carpeta, carpeta_graficos))
+            if _PRESENTAR:
+                figuras_abc.extend(generar_graficos(carpeta, carpeta_graficos, args.sin_graficos, grupo=clave))
+                orden = ["A_recorrido_culinario", "B_comportamiento_usuarios", "C_finalizacion_por_categoria", "B_recurrencia"]
+                figuras_abc.sort(key=lambda p: orden.index(Path(p).stem.removeprefix("E-08_")))
+                reporte["graficos"] = figuras_abc + figuras_eda
+        if not _PRESENTAR:
+            reporte["graficos"] = generar_graficos(carpeta, carpeta_graficos, args.sin_graficos)
+            if args.eda and not args.sin_graficos:
+                reporte["graficos"].extend(generar_graficos_eda(carpeta, carpeta_graficos))
         vista_terminal("06 · Figuras generadas", {"PNG": len(reporte["graficos"])}, [{"Archivo": Path(p).name} for p in reporte["graficos"]])
         reporte["memoria_driver_jvm_fin"] = memoria_driver_jvm(spark)
         reporte["estado"] = "completado"
