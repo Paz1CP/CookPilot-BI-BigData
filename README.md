@@ -62,7 +62,9 @@ CookPilot-BI-BigData/
 ├── .gitattributes
 ├── database/
 │   ├── E-02_CookPilot_20261009_093937.bak
-│   └── E-02_CookPilot_Schema_And_Data.sql
+│   ├── E-02_CookPilot_Schema_And_Data.sql
+│   └── original/
+│       └── E-01_backup_cookpilot_prod_2026-08-06_12-42-37.sql
 ├── etl/
 │   └── E-03_seed_cookpilot_sql.py
 ├── bi/
@@ -85,7 +87,7 @@ CookPilot-BI-BigData/
     └── sql/              # modelo dimensional y validaciones ETL
 ```
 
-Los dos archivos de `database/` están gestionados mediante Git LFS. Las salidas analíticas y las evidencias visuales se organizan mediante los prefijos E-08 y E-10.
+Los dos archivos E-02 de `database/` están gestionados mediante Git LFS. Las salidas analíticas y las evidencias visuales se organizan mediante los prefijos E-08 y E-10.
 
 ## 4. Descargar el proyecto
 
@@ -235,6 +237,8 @@ La simulación utiliza la semilla `20260923` y el periodo comprendido entre el 2
 
 ### 6.1. Reproducción de los datos
 
+La evidencia [E-01](database/original/E-01_backup_cookpilot_prod_2026-08-06_12-42-37.sql) corresponde a la exportación PostgreSQL del 6 de agosto de 2026, conservada como fuente original de referencia. La reproducción de las soluciones utiliza el dataset procesado E-02.
+
 El esquema y los datos completos utilizados por el proyecto se encuentran en [database/E-02_CookPilot_Schema_And_Data.sql](database/E-02_CookPilot_Schema_And_Data.sql). Como alternativa, se puede restaurar el respaldo SQL Server incluido en `database/`, siguiendo las instrucciones del apartado 5.
 
 No es necesario ejecutar nuevamente el ETL para reproducir Power BI o los análisis de Spark. El script se incluye como evidencia del proceso de generación, transformación y carga de los datos; su ejecución desde la fuente PostgreSQL de origen es independiente de la reproducción de la base de datos entregada.
@@ -362,6 +366,7 @@ Las evidencias técnicas pueden localizarse directamente mediante las siguientes
 
 | Evidencia | Ubicación |
 |---|---|
+| Dataset original E-01 | `database/original/E-01_backup_cookpilot_prod_2026-08-06_12-42-37.sql` |
 | Base de datos completa | `database/E-02_CookPilot_20261009_093937.bak` |
 | Esquema y datos exportados | `database/E-02_CookPilot_Schema_And_Data.sql` |
 | Programa ETL | `etl/E-03_seed_cookpilot_sql.py` |
@@ -404,3 +409,7 @@ Google Colab proporciona una ruta complementaria de ejecución a partir de Parqu
 Las pruebas y visualizaciones demuestran el funcionamiento de las soluciones desarrolladas, pero los resultados de actividad y comportamiento no deben interpretarse como métricas comerciales obtenidas de usuarios reales.
 
 Los archivos de base de datos y los resultados que contienen identificadores deben revisarse antes de distribuirse fuera del entorno autorizado del proyecto.
+
+## 11. Condiciones de uso
+
+Repositorio destinado a la evaluación académica del curso Base de Datos Avanzadas y Big Data, periodo 2026-2. La publicación no implica una licencia de código abierto ni una cesión de los derechos sobre CookPilot, sus datos o sus componentes. Los derechos corresponden a sus respectivos titulares. Cualquier reutilización o redistribución ajena a la evaluación requiere contar con las autorizaciones correspondientes y respetar la privacidad y las condiciones de uso de las fuentes.
