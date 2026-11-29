@@ -1,4 +1,4 @@
-git fetch origin main --force{
+{
   "version_codigo": "1.1.1",
   "inicio": "2026-11-28T07:35:04.905513-05:00",
   "fuente": "127.0.0.1:1433/CookPilot",
