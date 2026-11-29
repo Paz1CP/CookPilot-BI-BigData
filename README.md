@@ -2,7 +2,7 @@
 
 Proyecto académico de **Base de Datos Avanzadas y Big Data**.
 
-Repositorio: https://github.com/Paz1CP/CookPilot-BI-BigData
+[Informe final del proyecto](2026-2_ISC-Informe_Proyecto_Final_BASAV.pdf) · [Guía de Spark](bigdata/README.md) · [Abrir notebook en Google Colab](https://colab.research.google.com/github/Paz1CP/CookPilot-BI-BigData/blob/main/bigdata/E-06_CookPilot_BigData_Colab.ipynb)
 
 ## 1. Descripción
 
@@ -10,33 +10,29 @@ Este proyecto implementa una solución integrada de Inteligencia de Negocios (BI
 
 La solución utiliza un almacén dimensional implementado en **SQL Server 2022**, un informe interactivo desarrollado con **Power BI** y un proceso de análisis mediante **Apache Spark 4.2.0 y PySpark**.
 
-Los datos utilizados incluyen información de catálogo y actividad sintética generada para el estudio, correspondientes al periodo comprendido entre marzo y septiembre de 2026.
+El conjunto de datos combina información de catálogo importada de CookPilot y actividad sintética de 100 usuarios, generada para el periodo del 23 de marzo al 23 de septiembre de 2026. El procesamiento puede reproducirse localmente con SQL Server o en Google Colab mediante un snapshot Apache Parquet.
+
+| Registros de hechos | Usuarios sintéticos | Preguntas de negocio | Páginas BI |
+|---:|---:|---:|---:|
+| 181 691 | 100 | 12 | 4 |
 
 ### Arquitectura implementada
 
-```text
-Datos de catálogo + actividad sintética
-                   |
-                   v
-             Python (ETL)
-                   |
-                   v
-             SQL Server 2022
-      Tablas operacionales y Data Warehouse
-                   |
-          +--------+--------+
-          |                 |
-          v                 v
-       Power BI        Spark + PySpark
-          |                 |
-          v                 v
-   Dashboards OLAP     Análisis A, B y C
-                            |
-                            v
-                     CSV + PNG + JSON
+```mermaid
+flowchart TD
+    A["Catálogo PostgreSQL + actividad sintética"] --> B["Python · ETL"]
+    B --> C["SQL Server 2022 · modelo operacional y dimensional"]
+    C --> D["Power BI · 4 páginas / 12 preguntas"]
+    C --> E["Spark local · JDBC"]
+    C --> F["Snapshot de 8 tablas · Parquet + manifiesto"]
+    F --> G["Google Colab · PySpark"]
+    E --> H["Validación · EDA · análisis A, B y C"]
+    G --> H
+    H --> I["CSV · PNG · JSON"]
+    G --> J["ZIP de evidencias"]
 ```
 
-El Data Warehouse es relacional y se encuentra dentro de la base `CookPilot`. No se implementó un Data Lake, almacenamiento en AWS S3 ni un clúster distribuido.
+El almacén dimensional es relacional y reside en SQL Server. El snapshot Parquet permite ejecutar los análisis sin conexión directa a la base de datos. Spark utiliza procesamiento por lotes en una sola máquina o runtime de Colab, sin un clúster multinodo.
 
 ## 2. Tecnologías
 
@@ -49,72 +45,51 @@ El Data Warehouse es relacional y se encuentra dentro de la base `CookPilot`. No
 | PySpark | Implementación de análisis Big Data |
 | JDBC Microsoft 13.6.0 | Conexión entre Spark y SQL Server |
 | ODBC para SQL Server | Conexión del proceso ETL |
-| Matplotlib | Visualizaciones de los resultados Big Data |
+| Apache Parquet | Snapshot de ocho fuentes analíticas, con manifiesto de estructura e integridad |
+| Google Colab | Reproducción del pipeline sin depender de SQL Server local |
+| Matplotlib, Pandas e IPython | Figuras, tablas y presentación progresiva de resultados |
+| Rich (opcional) | Paneles y tablas de presentación en terminal |
 | Git y Git LFS | Versionado y almacenamiento de archivos de base de datos |
 
-El entorno técnico comprobado utilizó Windows 11, Python 3.14.2 y Java 24.0.2.
+El entorno JDBC local comprobado utilizó Windows 11, Python 3.14.2 y Java 24.0.2. El notebook instala PySpark 4.2.0 y las dependencias de visualización en Colab.
 
 ## 3. Estructura del repositorio
 
 ```text
 CookPilot-BI-BigData/
-│
 ├── README.md
+├── 2026-2_ISC-Informe_Proyecto_Final_BASAV.pdf
 ├── .gitattributes
-│
 ├── database/
 │   ├── E-02_CookPilot_20261009_093937.bak
 │   └── E-02_CookPilot_Schema_And_Data.sql
-│
 ├── etl/
 │   └── E-03_seed_cookpilot_sql.py
-│
 ├── bi/
 │   └── E-07_CookPilot_BI.pbix
-│
 ├── bigdata/
 │   ├── README.md
 │   ├── E-06_cookpilot_bigdata_spark.py
-│   │
-│   ├── resultados/
-│   │   ├── E-08_A_recorrido_mensual.csv
-│   │   ├── E-08_B_actividad_mensual.csv
-│   │   ├── E-08_B_usuarios_mensual.csv
-│   │   ├── E-08_B_perfiles_usuarios.csv
-│   │   ├── E-08_B_recurrencia_mensual.csv
-│   │   ├── E-08_C_categoria_mes.csv
-│   │   ├── E-08_C_categorias.csv
-│   │   ├── E-08_C_mensual.csv
-│   │   └── E-10_reporte_ejecucion.json
-│   │
-│   ├── graficos/
-│   │   ├── E-08_A_recorrido_culinario.png
-│   │   ├── E-08_B_comportamiento_usuarios.png
-│   │   ├── E-08_B_recurrencia.png
-│   │   └── E-08_C_finalizacion_por_categoria.png
-│   │
+│   ├── E-06_CookPilot_BigData_Colab.ipynb
+│   ├── cookpilot_snapshot_parquet/
+│   │   ├── exportar_dataset_parquet.py
+│   │   ├── manifest.json
+│   │   ├── cookpilot_snapshot_parquet.zip
+│   │   └── 8 directorios de fuentes Parquet
+│   ├── resultados/       # 18 CSV + reporte JSON
+│   ├── graficos/         # 10 PNG
 │   └── experimentos/
 │       └── E-09_reportes_pruebas_bigdata.zip
-│
 └── evidences/
-    ├── bi/
-    │   ├── E-05_modelo_semantico.png
-    │   ├── E-07_operaciones_olap.png
-    │   ├── E-07_panel_planificacion_nutricion.png
-    │   ├── E-07_panel_compras_ingredientes.png
-    │   └── E-07_panel_sesiones_cocina.png
-    │
-    └── sql/
-        ├── E-05_modelo_dimensional.png
-        ├── E-10_ejecucion_etl.png
-        └── E-10_validacion_etl.png
+    ├── bi/               # capturas, modelo semántico y OLAP
+    └── sql/              # modelo dimensional y validaciones ETL
 ```
 
-Los dos archivos de `database/` están gestionados mediante Git LFS debido a su tamaño.
+Los dos archivos de `database/` están gestionados mediante Git LFS. Las salidas analíticas y las evidencias visuales se organizan mediante los prefijos E-08 y E-10.
 
 ## 4. Descargar el proyecto
 
-Se requiere acceso autorizado al repositorio privado y tener instalados Git y Git LFS.
+El repositorio es público. Para clonar la solución completa, tener instalados Git y Git LFS. Para reproducir únicamente Spark en Colab basta el notebook y el ZIP Parquet.
 
 Desde PowerShell:
 
@@ -304,55 +279,118 @@ En el entorno original, el reporte ETL se guardaba como `cookpilot_etl_report.js
 
 ## 7. Solución de Inteligencia de Negocios
 
-El informe se encuentra en:
+Archivo: [E-07_CookPilot_BI.pbix](bi/E-07_CookPilot_BI.pbix).
 
-`bi/E-07_CookPilot_BI.pbix`
+El diseño de la exposición organiza las doce preguntas de negocio en cuatro páginas temáticas:
 
-Para abrirlo:
+| Página | Preguntas | Contenido |
+|---|---|---|
+| Planificación | PN-01, PN-02, PN-04 | Actividad semanal, alcance de categorías y recurrencia mensual |
+| Nutrición | PN-03, PN-05, PN-12 | Porciones, compatibilidad temporal y desviación calórica |
+| Compras e ingredientes | PN-06, PN-07, PN-08 | Adquisición, ingredientes requeridos y productos por lista |
+| Sesiones de cocina | PN-09, PN-10, PN-11 | Finalización, duración y precisión temporal |
 
-1. Instalar Power BI Desktop.
-2. Abrir `E-07_CookPilot_BI.pbix`.
-3. Comprobar los orígenes de datos de SQL Server.
-4. Si el servidor del equipo es diferente, actualizar la conexión desde **Archivo → Opciones y configuración → Configuración de origen de datos**.
-5. Seleccionar las credenciales apropiadas y actualizar el modelo si es necesario.
+Las dos primeras páginas separan el antiguo panel de planificación y nutrición para ampliar sus visuales, conservando las preguntas de negocio y el modelo semántico. Los segmentadores y botones de navegación permiten explorar los datos por temática.
 
-El informe contiene tres páginas:
+Para reproducir el informe:
 
-| Página | Contenido |
-|---|---|
-| Planificación y nutrición | Actividad de planificación e indicadores nutricionales |
-| Compras e ingredientes | Productos de listas de compra y comportamiento de adquisición |
-| Sesiones de cocina | Sesiones, duración y finalización |
+1. Instalar Power BI Desktop y restaurar la base de datos incluida.
+2. Abrir el archivo PBIX.
+3. Comprobar el origen SQL Server desde **Archivo → Opciones y configuración → Configuración de origen de datos**.
+4. Ajustar servidor y credenciales si corresponde; actualizar el modelo.
 
-También incluye indicadores para doce preguntas de negocio y permite efectuar operaciones OLAP de navegación jerárquica y filtrado.
+### Evidencias visuales de Power BI
 
-Las capturas de los paneles, el modelo semántico y las operaciones OLAP están disponibles en `evidences/bi/`.
+Las siguientes capturas son las evidencias que ya están publicadas en el repositorio. Corresponden al diseño anterior de tres paneles; la distribución actual de cuatro páginas se describe en la tabla superior.
+
+**Planificación y nutrición — captura histórica del panel conjunto**
+
+![Panel de planificación y nutrición](evidences/bi/E-07_panel_planificacion_nutricion.png)
+
+**Compras e ingredientes**
+
+![Panel de compras e ingredientes](evidences/bi/E-07_panel_compras_ingredientes.png)
+
+**Sesiones de cocina**
+
+![Panel de sesiones de cocina](evidences/bi/E-07_panel_sesiones_cocina.png)
+
+[Modelo semántico, operaciones OLAP y demás evidencias BI](evidences/bi/).
 
 ## 8. Solución Big Data
 
-El programa se encuentra en:
+Dos rutas de ejecución comparten los análisis y formatos de evidencia:
 
-`bigdata/E-06_cookpilot_bigdata_spark.py`
+| Modalidad | Fuente | Programa |
+|---|---|---|
+| Local | SQL Server por JDBC, solo lectura | [Script PySpark](bigdata/E-06_cookpilot_bigdata_spark.py) |
+| Google Colab | Snapshot Apache Parquet | [Notebook](bigdata/E-06_CookPilot_BigData_Colab.ipynb) |
 
-Se ejecuta mediante Apache Spark 4.2.0 y utiliza JDBC para consultar SQL Server en modo de solo lectura.
+### Ejecución en Google Colab
 
-Antes de iniciar, es necesario configurar Java, Spark, el controlador JDBC Microsoft y su biblioteca de autenticación nativa.
+[![Abrir en Google Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Paz1CP/CookPilot-BI-BigData/blob/main/bigdata/E-06_CookPilot_BigData_Colab.ipynb)
 
-**Las instrucciones completas de instalación, configuración, ejecución y reproducción de pruebas se encuentran en [bigdata/README.md](bigdata/README.md).**
+1. Descargar el [snapshot Parquet ZIP](bigdata/cookpilot_snapshot_parquet/cookpilot_snapshot_parquet.zip).
+2. Abrir el notebook y ejecutar las celdas en orden.
+3. Colocar el ZIP en la raíz de Google Drive con su nombre original, o cargarlo directamente cuando el notebook lo solicite.
+4. Revisar las tablas, indicadores y figuras al terminar cada análisis. El último bloque permite descargar el ZIP de evidencias.
 
-Una vez preparado el entorno, desde la raíz del repositorio puede ejecutarse:
+El snapshot incluye ocho fuentes, un [manifiesto](bigdata/cookpilot_snapshot_parquet/manifest.json) con metadatos y un [exportador](bigdata/cookpilot_snapshot_parquet/exportar_dataset_parquet.py) para regenerarlo a partir de SQL Server.
+
+La ejecución del notebook comprende diez etapas: entorno, snapshot, manifiesto, inicialización y validación, EDA, análisis A, B, C, resumen y exportación. Conserva una sola sesión Spark y muestra los resultados de cada etapa al completarse.
+
+### Ejecución local
+
+Después de preparar SQL Server, Java, Spark y JDBC, desde la raíz del repositorio:
 
 ```powershell
-$env:JAVA_TOOL_OPTIONS="-Djava.library.path=C:\spark\jdbc"; $env:Path="C:\spark\jdbc;$env:Path"; spark-submit --driver-library-path "C:\spark\jdbc" ".\bigdata\E-06_cookpilot_bigdata_spark.py"
+$env:JAVA_TOOL_OPTIONS="-Djava.library.path=C:\spark\jdbc"; $env:Path="C:\spark\jdbc;$env:Path"; spark-submit --driver-library-path "C:\spark\jdbc" ".\bigdata\E-06_cookpilot_bigdata_spark.py" --eda --presentacion
 ```
 
-La aplicación realiza los tres análisis:
+La opción `--eda` habilita el análisis exploratorio; `--presentacion` activa los paneles y tablas de terminal. Para ejecuciones aisladas y benchmarks se admite `--output` y, para excluir el costo de las imágenes, `--sin-graficos`.
 
-- **A:** recorrido entre planificación, compras y cocina.
-- **B:** actividad y recurrencia de usuarios.
-- **C:** finalización y duración de sesiones.
+Consultar [la guía técnica de Spark](bigdata/README.md) para instalar dependencias, configurar JDBC y reproducir los experimentos.
 
-La ejecución genera archivos CSV, gráficos PNG y reportes JSON. Las salidas obtenidas durante la evaluación están incluidas en el repositorio.
+### Análisis exploratorio y resultados de negocio
+
+| Etapa | Resultado del conjunto evaluado |
+|---|---|
+| Calidad y EDA | 8 tablas, 72 columnas auditadas, 69 sin nulos; 10 716 sesiones con duraciones válidas |
+| A · Recorrido culinario | 99,48 % de planificaciones con al menos un producto adquirido; 55,06 % con sesión asociada |
+| B · Actividad y recurrencia | 83 % de julio a agosto; 86,75 % de agosto a septiembre |
+| C · Sesiones de cocina | 81,85 % de finalización; 14,04 % dentro del margen temporal de ±20 % |
+
+La asociación entre planificación y cocina se estima por coincidencia de usuario, receta y una ventana de siete días. Las duraciones registradas corresponden a sesiones simuladas, mientras que las estimaciones proceden del catálogo importado. Los resultados describen el escenario académico.
+
+### Evidencias visuales de Apache Spark
+
+**Análisis A · Recorrido culinario mensual**
+
+![Recorrido culinario mensual](bigdata/graficos/E-08_A_recorrido_culinario.png)
+
+**Análisis B · Recurrencia de planificación**
+
+![Recurrencia mensual](bigdata/graficos/E-08_B_recurrencia.png)
+
+**Análisis C · Finalización por categoría**
+
+![Finalización por categoría](bigdata/graficos/E-08_C_finalizacion_por_categoria.png)
+
+**EDA · Completitud y distribución por categoría**
+
+| Completitud de columnas | Distribución de duraciones |
+|---|---|
+| ![Completitud](bigdata/graficos/E-08_EDA_completitud.png) | ![Boxplot de duraciones](bigdata/graficos/E-08_EDA_boxplot_duracion.png) |
+
+[Ver las diez figuras](bigdata/graficos/) · [Consultar los resultados CSV](bigdata/resultados/).
+
+| Salida | Análisis A/B/C | Con EDA habilitado |
+|---|---:|---:|
+| CSV | 8 | 18 |
+| PNG | 4 | 10 |
+| Reporte JSON | 1 | 1 |
+
+Las cantidades de figuras corresponden a la ejecución con gráficos habilitados y datos suficientes.
 
 ## 9. Paquete experimental y evidencias
 
@@ -365,6 +403,9 @@ Las evidencias técnicas pueden localizarse directamente mediante las siguientes
 | Programa ETL | `etl/E-03_seed_cookpilot_sql.py` |
 | Informe Power BI | `bi/E-07_CookPilot_BI.pbix` |
 | Programa Big Data | `bigdata/E-06_cookpilot_bigdata_spark.py` |
+| Notebook Colab | `bigdata/E-06_CookPilot_BigData_Colab.ipynb` |
+| Snapshot Parquet y manifiesto | `bigdata/cookpilot_snapshot_parquet/` |
+| Informe académico | `2026-2_ISC-Informe_Proyecto_Final_BASAV.pdf` |
 | Resultados tabulares Big Data | `bigdata/resultados/` |
 | Visualizaciones Big Data | `bigdata/graficos/` |
 | Reporte de ejecución Spark | `bigdata/resultados/E-10_reporte_ejecucion.json` |
@@ -388,13 +429,13 @@ La configuración de cuatro núcleos y ocho particiones obtuvo el menor tiempo p
 
 Los reportes originales se encuentran en `bigdata/experimentos/E-09_reportes_pruebas_bigdata.zip`.
 
-## 10. . Alcance y limitaciones
+## 10. Alcance y limitaciones
 
-La implementación corresponde a un entorno académico local con datos sintéticos.
+La implementación corresponde a un escenario académico con catálogo importado y actividad sintética.
 
 El almacenamiento persistente se encuentra en SQL Server, el análisis multidimensional en Power BI y el procesamiento complementario en Apache Spark.
 
-No se implementaron servicios en la nube, ingesta en tiempo real, almacenamiento distribuido, un clúster multinodo ni recuperación automática ante fallos.
+Google Colab proporciona una ruta complementaria de ejecución a partir de Parquet. No se implementaron servicios de producción en la nube, ingesta en tiempo real, almacenamiento distribuido, un clúster multinodo ni recuperación automática ante fallos.
 
 Las pruebas y visualizaciones demuestran el funcionamiento de las soluciones desarrolladas, pero los resultados de actividad y comportamiento no deben interpretarse como métricas comerciales obtenidas de usuarios reales.
 

@@ -4,13 +4,15 @@
 
 Esta implementación utiliza **Apache Spark 4.2.0 y PySpark** para analizar los datos de CookPilot almacenados en **SQL Server 2022**.
 
-El procesamiento se realiza mediante JDBC, en modo local y por lotes. El programa consulta las tablas existentes sin modificar sus registros, ejecuta tres análisis y genera resultados CSV, visualizaciones PNG y un reporte JSON por ejecución.
+El procesamiento se realiza por lotes, mediante JDBC local o un snapshot Parquet en Google Colab. El script local consulta SQL Server sin modificar sus registros; ambos entornos ejecutan los análisis A, B y C, con un módulo EDA adicional, y generan CSV, PNG y un reporte JSON.
 
 El archivo principal es:
 
 `bigdata/E-06_cookpilot_bigdata_spark.py`
 
 **Análisis implementados:**
+
+- **EDA — Análisis exploratorio:** perfil de ocho tablas, nulos, estadística descriptiva, cuartiles, IQR, correlación, tendencias y contingencia de estados.
 
 - **A — Recorrido culinario:** relaciones entre planificación, productos de compra y sesiones de cocina.
 - **B — Comportamiento de usuarios:** actividad por mes, participación en procesos y recurrencia.
@@ -36,7 +38,7 @@ El entorno original de ejecución utilizó:
 
 Las versiones indicadas corresponden al entorno comprobado. No se ha validado esta implementación con todas las posibles combinaciones de versiones.
 
-Antes de comenzar, debe existir una instancia de SQL Server con la base `CookPilot`, incluyendo sus tablas dimensionales y operacionales. Las instrucciones para restaurarla se encuentran en el README principal del repositorio.
+Para la ruta JDBC local debe existir una instancia de SQL Server con la base `CookPilot`, incluyendo sus tablas dimensionales y operacionales. Las instrucciones para restaurarla se encuentran en el [README principal](../README.md). Para Google Colab únicamente se requiere el snapshot Parquet y el notebook.
 
 ## 3. Instalación de Apache Spark
 
@@ -84,10 +86,10 @@ El comando debe mostrar la versión de Apache Spark instalada.
 
 ### 3.3. Instalar Matplotlib
 
-Para generar las cuatro visualizaciones se requiere Matplotlib:
+Para generar las visualizaciones se requiere Matplotlib. Rich es opcional para la presentación en terminal:
 
 ```powershell
-python -m pip install matplotlib
+python -m pip install matplotlib rich
 ```
 
 Si Matplotlib no está disponible, el programa puede producir los CSV y el reporte JSON, pero no generará los PNG.
@@ -189,45 +191,24 @@ La conexión incluye `encrypt=true` y `trustServerCertificate=true`. El tráfico
 
 ## 7. Resultados generados
 
-Cada ejecución crea una carpeta identificada por su fecha y hora:
+Por defecto, el script local utiliza las carpetas de evidencias del repositorio:
 
 ```text
 bigdata/
-├── E-06_cookpilot_bigdata_spark.py
-├── resultados_bigdata/
-│   └── ejecucion_YYYYMMDD_HHMMSS/
-│       ├── A_recorrido_mensual.csv
-│       ├── B_actividad_mensual.csv
-│       ├── B_usuarios_mensual.csv
-│       ├── B_perfiles_usuarios.csv
-│       ├── B_recurrencia_mensual.csv
-│       ├── C_categoria_mes.csv
-│       ├── C_categorias.csv
-│       ├── C_mensual.csv
-│       ├── A_recorrido_culinario.png
-│       ├── B_comportamiento_usuarios.png
-│       ├── B_recurrencia.png
-│       ├── C_finalizacion_por_categoria.png
-│       └── reporte_ejecucion.json
+├── resultados/        # E-08_*.csv y E-10_reporte_ejecucion.json
+└── graficos/          # E-08_*.png
 ```
 
-La ubicación anterior corresponde a las salidas de una **nueva ejecución**, con los parámetros predeterminados. Los resultados históricos seleccionados para la entrega se encuentran en las carpetas `bigdata/resultados/` y `bigdata/graficos/` del repositorio, identificados con el prefijo `E-08_`. Su reporte histórico tiene el prefijo `E-10_`. Los archivos de una nueva ejecución conservan los nombres originales sin prefijo, como se muestra arriba.
+Para conservar los resultados publicados y ejecutar pruebas aisladas, utilizar `--output`. En ese caso se crea un subdirectorio `ejecucion_YYYYMMDD_HHMMSS` dentro del directorio indicado, con los CSV, PNG y JSON de esa ejecución.
 
-El archivo `reporte_ejecucion.json` registra las configuraciones, las fuentes, los controles de calidad, los resultados, el consumo puntual de memoria JVM, los tiempos y el estado final.
+| Modalidad | CSV | PNG | JSON |
+|---|---:|---:|---:|
+| A/B/C | 8 | 4 | 1 |
+| A/B/C + EDA | 18 | 10 | 1 |
 
-Una ejecución correcta termina con:
+El número de PNG depende de que la generación de gráficos esté habilitada y existan datos válidos. El reporte registra configuración, fuentes, controles de calidad, resultados, memoria JVM, tiempos y estado final. Una ejecución correcta finaliza con estado `completado`.
 
-```text
-ANÁLISIS A, B Y C COMPLETADOS
-```
-
-Además, el reporte JSON debe contener:
-
-```json
-{
-  "estado": "completado"
-}
-```
+Los archivos publicados se encuentran en [resultados/](resultados/) y [graficos/](graficos/). Las pruebas comparativas originales permanecen en [experimentos/](experimentos/).
 
 ## 8. Configuración de las ejecuciones
 
@@ -241,8 +222,10 @@ El programa admite los siguientes parámetros:
 | `--cores` | `2` | Núcleos de procesamiento local |
 | `--partitions` | `4` | Particiones de transformación |
 | `--window-days` | `7` | Ventana temporal del análisis A |
-| `--output` | `bigdata/resultados_bigdata` | Directorio base de salidas |
+| `--output` | No indicado | Directorio base para ejecuciones aisladas; por defecto utiliza las carpetas de evidencias |
+| `--eda` | Desactivado | Habilita el análisis exploratorio completo |
 | `--sin-graficos` | Desactivado | Omite la generación de PNG |
+| `--presentacion` | Desactivado explícitamente | Fuerza paneles y tablas de terminal incluso sin TTY |
 
 Por ejemplo, para utilizar cuatro núcleos y ocho particiones:
 
@@ -251,6 +234,8 @@ $env:JAVA_TOOL_OPTIONS="-Djava.library.path=C:\spark\jdbc"; $env:Path="C:\spark\
 ```
 
 El programa realiza las mismas operaciones analíticas, modificando la configuración de procesamiento local.
+
+Para una demostración integral con EDA y presentación progresiva, añadir `--eda --presentacion` al comando principal. En terminal interactiva, la presentación también se activa de forma predeterminada cuando no se indica `--output`.
 
 ## 9. Reproducción experimental
 
@@ -298,7 +283,24 @@ El resultado esperado es un código 0 y la finalización de los análisis.
 
 Esta prueba demuestra detección de errores y recuperación mediante una nueva ejecución; no constituye una implementación de recuperación automática ni alta disponibilidad.
 
-## 11. Limitaciones
+## 11. Reproducción mediante Parquet y Google Colab
+
+El [notebook autocontenido](E-06_CookPilot_BigData_Colab.ipynb) reproduce el procesamiento sin SQL Server ni JDBC en el runtime de Colab.
+
+[![Abrir en Google Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Paz1CP/CookPilot-BI-BigData/blob/main/bigdata/E-06_CookPilot_BigData_Colab.ipynb)
+
+1. Descargar [cookpilot_snapshot_parquet.zip](cookpilot_snapshot_parquet/cookpilot_snapshot_parquet.zip).
+2. Guardarlo en la raíz de Google Drive o cargarlo directamente durante el bloque 02.
+3. Ejecutar los diez bloques del notebook en orden. EDA está habilitado de forma predeterminada; la configuración inicial usa dos núcleos y cuatro particiones.
+4. Descargar el ZIP de resultados del bloque 10, con los directorios `resultados/` y `graficos/`.
+
+El pipeline valida las fuentes, muestra tablas y figuras de EDA, A, B y C al terminar cada etapa y cierra la sesión Spark en el resumen. El tiempo de procesamiento excluye las pausas de presentación entre etapas.
+
+El [manifiesto](cookpilot_snapshot_parquet/manifest.json) describe ocho fuentes: planning, shopping, cooking, date, category, session_status, users y origins. El [exportador Parquet](cookpilot_snapshot_parquet/exportar_dataset_parquet.py) permite crear un snapshot nuevo a partir de SQL Server. Utilizar rutas de salida nuevas con `--output` y `--zip-output` para evitar sobrescribir el snapshot existente.
+
+Los tiempos de Colab y de ejecuciones con EDA son independientes de los benchmarks JDBC originales, realizados sin EDA ni gráficos.
+
+## 12. Limitaciones
 
 Esta implementación corresponde a una demostración académica con datos sintéticos.
 
@@ -308,8 +310,6 @@ Esta implementación corresponde a una demostración académica con datos sinté
 - La relación entre planificación y compras es verificable mediante los registros de origen.
 - La relación entre planificación y sesiones de cocina es una asociación temporal estimada, no una conversión causal demostrada.
 - Los resultados no permiten inferir comportamientos comerciales de usuarios reales.
-- No se implementaron almacenamiento distribuido, orquestación automática ni servicios en la nube.
+- Colab es un entorno complementario de reproducción; no se implementaron almacenamiento distribuido, orquestación automática ni servicios de producción en la nube.
 
 La ejecución histórica comprobada el 9 de octubre de 2026 terminó correctamente en **36,75 segundos**, procesando los tres análisis y generando ocho CSV, cuatro gráficos y su reporte JSON.
-
-**Versión del programa: 1.0.0.**
