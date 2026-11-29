@@ -233,55 +233,17 @@ Sus funciones principales son:
 
 La simulación utiliza la semilla `20260923` y el periodo comprendido entre el 23 de marzo y el 23 de septiembre de 2026.
 
-### 6.1. Dependencias del ETL
+### 6.1. Reproducción de los datos
 
-Se requiere Python y un controlador ODBC compatible con SQL Server. El programa prefiere Microsoft ODBC Driver 18 o 17.
+El esquema y los datos completos utilizados por el proyecto se encuentran en [database/E-02_CookPilot_Schema_And_Data.sql](database/E-02_CookPilot_Schema_And_Data.sql). Como alternativa, se puede restaurar el respaldo SQL Server incluido en `database/`, siguiendo las instrucciones del apartado 5.
 
-Instalar `pyodbc`:
-
-```powershell
-python -m pip install pyodbc
-```
-
-El script también puede intentar instalar esta dependencia automáticamente si no la encuentra.
-
-### 6.2. Origen requerido para reconstruir los datos
-
-El ETL utiliza una exportación PostgreSQL original. En el entorno donde se desarrolló, buscaba preferentemente:
-
-`backup_cookpilot_prod_2026-10-03_16-04-24.sql`
-
-En ausencia de ese archivo, puede buscar una exportación `backup_cookpilot_dev_*.sql` en la carpeta Descargas.
-
-**El archivo PostgreSQL original no forma parte de este repositorio.** Por tanto, el script ETL documenta el método utilizado, pero reconstruir la carga directamente desde su fuente original requiere disponer de esa exportación.
-
-Para reproducir los análisis sin depender de dicha fuente externa, se recomienda restaurar el respaldo SQL Server incluido en `database/`.
-
-### 6.3. Ejecutar el ETL desde su fuente original
-
-Este procedimiento es **opcional y destructivo para los datos actuales**: el programa elimina y sustituye los registros de las tablas que administra antes de confirmar una carga válida.
-
-Solo debe ejecutarse sobre una base preparada para reconstrucción, con respaldo previo, esquema compatible y archivo PostgreSQL de origen disponible.
-
-Desde la raíz del repositorio:
-
-```powershell
-python ".\etl\E-03_seed_cookpilot_sql.py" --dump "C:\ruta\backup_cookpilot_prod_2026-10-03_16-04-24.sql" --confirm-reset
-```
-
-`--dump` indica la ubicación de la exportación original y `--confirm-reset` autoriza explícitamente la sustitución transaccional de los registros.
-
-El programa verifica la estructura antes de modificar los datos y utiliza `COMMIT` o `ROLLBACK` según el resultado de las validaciones.
-
-En el entorno original, el reporte ETL se guardaba como `cookpilot_etl_report.json` en la carpeta Descargas. No se incluye una copia de ese reporte dentro de este repositorio.
-
-**Si se restauró el `.bak` proporcionado, no hace falta ejecutar nuevamente el ETL.** La base ya contiene los datos procesados utilizados en el proyecto.
+No es necesario ejecutar nuevamente el ETL para reproducir Power BI o los análisis de Spark. El script se incluye como evidencia del proceso de generación, transformación y carga de los datos; su ejecución desde la fuente PostgreSQL de origen es independiente de la reproducción de la base de datos entregada.
 
 ## 7. Solución de Inteligencia de Negocios
 
 Archivo: [E-07_CookPilot_BI.pbix](bi/E-07_CookPilot_BI.pbix).
 
-El diseño de la exposición organiza las doce preguntas de negocio en cuatro páginas temáticas:
+El informe organiza las doce preguntas de negocio en cuatro páginas temáticas:
 
 | Página | Preguntas | Contenido |
 |---|---|---|
@@ -290,7 +252,7 @@ El diseño de la exposición organiza las doce preguntas de negocio en cuatro p�
 | Compras e ingredientes | PN-06, PN-07, PN-08 | Adquisición, ingredientes requeridos y productos por lista |
 | Sesiones de cocina | PN-09, PN-10, PN-11 | Finalización, duración y precisión temporal |
 
-Las dos primeras páginas separan el antiguo panel de planificación y nutrición para ampliar sus visuales, conservando las preguntas de negocio y el modelo semántico. Los segmentadores y botones de navegación permiten explorar los datos por temática.
+Las páginas de Planificación y Nutrición organizan los visuales por temática y comparten el mismo modelo semántico. Los segmentadores y botones de navegación permiten explorar los datos por temática.
 
 Para reproducir el informe:
 
@@ -301,17 +263,19 @@ Para reproducir el informe:
 
 ### Evidencias visuales de Power BI
 
-Las siguientes capturas son las evidencias que ya están publicadas en el repositorio. Corresponden al diseño anterior de tres paneles; la distribución actual de cuatro páginas se describe en la tabla superior.
+**Planificación · PN-01, PN-02 y PN-04**
 
-**Planificación y nutrición — captura histórica del panel conjunto**
+![Panel de planificación](evidences/bi/E-07_panel_planificacion.png)
 
-![Panel de planificación y nutrición](evidences/bi/E-07_panel_planificacion_nutricion.png)
+**Nutrición · PN-03, PN-05 y PN-12**
 
-**Compras e ingredientes**
+![Panel de nutrición](evidences/bi/E-07_panel_nutricion.png)
+
+**Compras e ingredientes · PN-06, PN-07 y PN-08**
 
 ![Panel de compras e ingredientes](evidences/bi/E-07_panel_compras_ingredientes.png)
 
-**Sesiones de cocina**
+**Sesiones de cocina · PN-09, PN-10 y PN-11**
 
 ![Panel de sesiones de cocina](evidences/bi/E-07_panel_sesiones_cocina.png)
 
